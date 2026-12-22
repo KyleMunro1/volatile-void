@@ -1552,7 +1552,7 @@ function bulletDmg(){return DMG*upDmg;}
 function pct(m){return Math.round((m-1)*100);}
 
 /* ================= waves ================= */
-var VERSION='V2.238';
+var VERSION='V2.239';
 var MAXWAVE=100;
 /* Difficulty is carried by HP, speed, concurrency and spawn rate rather than
    by ever-longer waves, so a late wave is savage but still finishes. */
@@ -7247,7 +7247,7 @@ function isMine(r){return !!r&&!!acct&&!!r.h&&r.h===acct.h;}
    ranked by time: a row of seconds sitting among rows of points. 50 is
    nobody else's. There is no earlier board for this game, so the previous-
    board key shows the same one. */
-var BOARD_ERA='50', PREV_ERA='50';
+var BOARD_ERA='50';
 function majorVer(){return LB.era||BOARD_ERA;}
 /* Your own run belongs to the current era, so it is only ever merged into
    that board - never onto the prealpha one, which is now frozen history. */
@@ -8124,14 +8124,11 @@ function drawAcctCard(){
 function menuFootRect(){return {x:Math.round(W/2)-100,y:H-29,w:200,h:16};}
 
 /* ================= full leaderboard ================= */
-/* Two tabs across the top of the full board: the live table, and the frozen
-   one from before the roster patch. */
-var BOARD_TABS=[['ALPHA','4'],['PREALPHA','2']];
-function boardTabRect(i){
-  var gap=8,w=Math.round((UI_W-32-gap)/2);
-  return {x:UI_X+16+i*(w+gap),y:40,w:w,h:18};
-}
-function boardRowRect(i){return {x:UI_X+16,y:92+i*LB_RH-LB.scroll,w:UI_W-32,h:LB_RH};}
+/* V2.239: one board. The ALPHA and PREALPHA tabs that sat across the top
+   were Void Runner's eras and no longer pointed at anything here, so they
+   are gone and the list moves up into the room they took. */
+var BOARD_TOP=60;
+function boardRowRect(i){return {x:UI_X+16,y:BOARD_TOP+6+i*LB_RH-LB.scroll,w:UI_W-32,h:LB_RH};}
 /* BACK and REFRESH share the footer row the back button used to have. */
 function boardBackRect(){var r=backRect();return {x:r.x,y:r.y,w:Math.round((r.w-10)/2),h:r.h};}
 function boardRefreshRect(){
@@ -8139,23 +8136,14 @@ function boardRefreshRect(){
   return {x:b.x+b.w+10,y:r.y,w:r.w-b.w-10,h:r.h};
 }
 function boardMaxScroll(){
-  var visible=H-92-56;
+  var visible=H-(BOARD_TOP+6)-56;
   return Math.max(0,LB.rows.length*LB_RH-visible);
 }
 function drawBoard(){
   txtBig('LEADERBOARD',W/2,18,'#ffe066',2);
-  var ti,tr,on;
-  for(ti=0;ti<BOARD_TABS.length;ti++){
-    tr=boardTabRect(ti);on=(LB.era===BOARD_TABS[ti][1]);
-    panel(tr,on?C_GOLD:'#2b3340',on?'#1a1608':'#0a0f1c');
-    txt(BOARD_TABS[ti][0],tr.x+Math.round(tr.w/2),tr.y+Math.round((tr.h-FH)/2),
-        on?C_GOLD:'#5f6a7a',true);
-  }
-  txt(LB.mode==='live'
-        ? (viewingCurrent()?(LB.rows.length+' RUNNERS')
-                           :(LB.rows.length+' RUNNERS  -  BEFORE THE ALPHA'))
-        :'OFFLINE  -  THIS DEVICE ONLY',W/2,64,'#3f6490',true);
-  var top=86,bot=H-56;
+  txt(LB.mode==='live'?(LB.rows.length+(LB.rows.length===1?' RUNNER':' RUNNERS'))
+        :'OFFLINE  -  THIS DEVICE ONLY',W/2,40,'#3f6490',true);
+  var top=BOARD_TOP,bot=H-56;
   ctx.save();ctx.beginPath();ctx.rect(0,top,W,bot-top);ctx.clip();
   if(!LB.rows.length){
     txt(LB.busy?'LOADING':(viewingCurrent()?'NO RUNS YET':'NOTHING HERE'),
@@ -8308,8 +8296,6 @@ window.addEventListener('keydown',function(e){
   }
   if(state===BOARD){
     if(k==='r'){if(!LB.busy){sfx.pick();lbPoll=LB_POLL;lbLoad();}return;}
-    if(k==='1'||k==='2'){var tg=(k==='1')?BOARD_ERA:PREV_ERA;
-      if(LB.era!==tg){sfx.pick();lbPoll=LB_POLL;lbLoad(tg);}return;}
     if(k==='escape'||k==='p'||k===' '||k==='enter'){sfx.back();toMenu();return;}
     if(k==='arrowdown')LB.scroll=Math.min(boardMaxScroll(),LB.scroll+LB_RH);
     if(k==='arrowup')LB.scroll=Math.max(0,LB.scroll-LB_RH);
@@ -8751,11 +8737,6 @@ function down(e){
     return;
   }
   if(state===BOARD){
-    for(i=0;i<BOARD_TABS.length;i++)
-      if(inRect(boardTabRect(i),mx,my)){
-        if(LB.era!==BOARD_TABS[i][1]){sfx.pick();lbPoll=LB_POLL;lbLoad(BOARD_TABS[i][1]);}
-        return;
-      }
     if(inRect(boardRefreshRect(),mx,my)){
       if(!LB.busy){sfx.pick();lbPoll=LB_POLL;lbLoad();}
       return;
