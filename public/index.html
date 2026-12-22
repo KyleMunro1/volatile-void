@@ -1576,7 +1576,7 @@ function bulletDmg(){return DMG*upDmg;}
 function pct(m){return Math.round((m-1)*100);}
 
 /* ================= waves ================= */
-var VERSION='V3.18';
+var VERSION='V3.19';
 var MAXWAVE=100;
 /* Difficulty is carried by HP, speed, concurrency and spawn rate rather than
    by ever-longer waves, so a late wave is savage but still finishes. */
@@ -8603,6 +8603,7 @@ try{
     });
 }catch(e){}
 window.addEventListener('keydown',function(e){
+  if(introT>0){e.preventDefault();introSkip();return;}   /* V3.19: any key skips the card */
   /* A and D steer the ship, so the game used to swallow them before the name
      field ever saw them: typing an A did nothing. While the field is up the
      game takes no keys at all. */
@@ -8970,6 +8971,7 @@ function down(e){
      page has taken them (itch's fullscreen button does exactly that). So a
      click takes focus back itself. */
   try{if(!document.hasFocus())window.focus();}catch(er){}
+  if(introT>0){introSkip();return;}      /* V3.19: a click or tap skips the card */
   /* Any previous drag is over, whatever ended it. Without this, a gesture the
      system cancelled leaves dragChan latched on a slider, and the next touch
      that moves at all drags that slider to wherever the finger happens to be -
@@ -14970,6 +14972,77 @@ function trSnap(){
 function pressed(r){if(r){pressFlash={x:r.x,y:r.y,w:r.w,h:r.h};pressSprite=null;}}
 /* for a thing with a shape rather than a frame */
 function pressedSprite(img,x,y){pressSprite={img:img,x:x,y:y};pressFlash=null;}
+/* ---- V3.19: the studio card ----
+   KNOXAROK, before the menu, every time the game opens. A darker sky than
+   the game's - the same stars at half strength over near-black - and the
+   name built out of the game's own 5x7 letters, one big square at a time:
+   each square flashes white as it lands, in a dissolve that runs roughly
+   left to right; a glint crosses the finished name, a line draws out under
+   it, two pixel stars twinkle at its corners, and the card fades into the
+   menu. Three seconds, and any key, click or tap skips to the fade. */
+var INTRO_DUR=3.0,introT=INTRO_DUR,introAsk=false,INTRO_TXT='KNOXAROK',introCells=null;
+try{if(localStorage.getItem('vv_nointro')==='1')introT=0;}catch(e){}   /* for the test rigs */
+var INTRO_FACE_HI='#f3eeff',INTRO_FACE_LO='#c3b2ff',INTRO_EDGE='#4a1f96',INTRO_LINE='#7a2fc4',INTRO_SHADOW='#1c0d3d';
+function introBuild(){
+  var o=[],i,r,c,g,n=INTRO_TXT.length*FADV-1;
+  for(i=0;i<INTRO_TXT.length;i++){g=GLYPH[INTRO_TXT.charAt(i)];if(!g)continue;
+    for(r=0;r<FH;r++)for(c=0;c<FW;c++)if(g.charAt(r*FW+c)==='#'){
+      var cx=i*FADV+c;
+      o.push({cx:cx,cy:r,t:0.30+0.55*(cx/n)+Math.random()*0.35});}}
+  return o;
+}
+function introSkip(){if(introT>0.5)introT=0.5;}   /* straight to the sky fading out */
+function introTick(dt){
+  if(introT<=0)return;
+  introT=Math.max(0,introT-dt);
+  if(introT<=0&&introAsk){introAsk=false;acOpen('signin',true);}
+}
+function drawIntroStar(x,y,a,len){
+  ctx.globalAlpha*=a;ctx.fillStyle='#ffffff';
+  ctx.fillRect(x,y,1,1);
+  for(var d=1;d<=len;d++){ctx.fillRect(x-d,y,1,1);ctx.fillRect(x+d,y,1,1);ctx.fillRect(x,y-d,1,1);ctx.fillRect(x,y+d,1,1);}
+}
+function drawIntro(){
+  if(introT<=0)return;
+  if(!introCells)introCells=introBuild();
+  /* the name fades first, then the sky, so the name is never seen over
+     the menu coming through */
+  var el=INTRO_DUR-introT,out=introT<0.5?introT/0.5:1,
+      la=introT>0.85?1:Math.max(0,(introT-0.5)/0.35),i,c,s;
+  ctx.save();
+  ctx.globalAlpha=out;
+  ctx.fillStyle='#020209';ctx.fillRect(0,0,W,H);
+  /* the game's own stars, drifting as they do, at a little over half */
+  ctx.globalAlpha=out*0.55*Math.min(1,el/0.5);
+  for(s=0;s<stars.length;s++){ctx.fillStyle=stars[s].c;ctx.fillRect(Math.round(stars[s].x),Math.round(stars[s].y),1,1);}
+  ctx.globalAlpha=out*la;
+  var n=INTRO_TXT.length*FADV-1,k=Math.max(4,Math.min(9,Math.floor(W*0.6/n))),
+      lw=n*k,lx=Math.round(W/2-lw/2),ly=Math.round(H/2-FH*k/2)-8,
+      gl=(el-1.35)/0.55*(n+FH*0.6+6)-3;                 /* the glint's column */
+  /* a deep shadow down and to the right, for the old raised-pixel look */
+  ctx.fillStyle=INTRO_SHADOW;
+  for(i=0;i<introCells.length;i++){c=introCells[i];if(el<c.t+0.05)continue;
+    ctx.fillRect(lx+c.cx*k+3,ly+c.cy*k+3,k,k);}
+  /* the edge under every square that has landed, a pixel all round */
+  ctx.fillStyle=INTRO_EDGE;
+  for(i=0;i<introCells.length;i++){c=introCells[i];if(el<c.t)continue;
+    ctx.fillRect(lx+c.cx*k-1,ly+c.cy*k-1,k+2,k+2);}
+  for(i=0;i<introCells.length;i++){c=introCells[i];if(el<c.t)continue;
+    var age=el-c.t,d=c.cx+c.cy*0.6-gl;
+    ctx.fillStyle=(age<0.09||(d>-1.5&&d<1.5))?'#ffffff':(c.cy<=3?INTRO_FACE_HI:INTRO_FACE_LO);
+    /* landing: a square starts a pixel smaller each side and settles */
+    var sh=age<0.12?1:0;
+    ctx.fillRect(lx+c.cx*k+sh,ly+c.cy*k+sh,k-2*sh,k-2*sh);}
+  /* the line under it, drawn out from the middle */
+  var lp=Math.max(0,Math.min(1,(el-1.15)/0.45)),lp2=lp*lp*(3-2*lp),hw=Math.round(lw/2*lp2);
+  if(hw>0){ctx.fillStyle=INTRO_LINE;ctx.fillRect(Math.round(W/2)-hw,ly+FH*k+9,hw*2,2);}
+  /* two pixel stars at the corners, twinkling once the name is whole */
+  var tw=[[lx+lw+9,ly-7,1.55],[lx-11,ly+FH*k+3,1.75]];
+  for(i=0;i<tw.length;i++){var ta=(el-tw[i][2])/0.35;if(ta<=0)continue;
+    var a=Math.min(1,ta)*la,len=1+Math.round(1.5+1.5*Math.sin((el-tw[i][2])*7));
+    ctx.save();drawIntroStar(tw[i][0],tw[i][1],a,Math.max(1,len));ctx.restore();}
+  ctx.restore();
+}
 function render(){
   /* setPage is part of the key: moving between the settings root and the
      customise page is a screen change to the person looking at it, even
@@ -15178,6 +15251,7 @@ function render(){
     try{ctx.drawImage(TRC,0,0);}catch(e){}
     ctx.globalAlpha=1;
   }
+  drawIntro();                         /* over everything while it plays */
 }
 
 /* Where the ship is, and how big, at this point in the flight. Separate from
@@ -15336,6 +15410,7 @@ function frameBody(now){
   var steps=dt>0.05?2:1;
   if(TRT>0)TRT=Math.max(0,TRT-dt);
   if(czT>0)czT=Math.max(0,czT-dt);
+  introTick(dt);
   if(warpT>0)warpT=Math.max(0,warpT-dt);
   if(uiT>0)uiT=Math.max(0,uiT-dt);
   if(fsMsgT>0)fsMsgT=Math.max(0,fsMsgT-dt);
@@ -15363,7 +15438,8 @@ blockT=0;curw=waveDef(0);level=1;xp=0;xpNeed=xpForLevel(1);pendLv=0;choices=null
   var last=0;try{last=+localStorage.getItem('vv_ask')||0;}catch(e){}
   if(Date.now()-last<24*3600*1000)return;
   try{localStorage.setItem('vv_ask',String(Date.now()));}catch(e){}
-  acOpen('signin',true);
+  /* V3.19: not over the studio card - it opens when the card is done */
+  if(introT>0)introAsk=true;else acOpen('signin',true);
 })();
 lbLoad();
 acctCheck();
