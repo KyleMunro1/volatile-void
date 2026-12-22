@@ -1,4 +1,4 @@
-/* Endless on Cloudflare Workers.
+/* Volatile Void on Cloudflare Workers.
  *
  * Everything in public/ (the game) is served straight from Cloudflare's asset
  * store without this code running at all. Only a request that matches no file

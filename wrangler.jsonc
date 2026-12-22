@@ -1,11 +1,11 @@
-// Cloudflare Workers config for Endless: the game is served from public/,
+// Cloudflare Workers config for Volatile Void: the game is served from public/,
 // the leaderboard runs in worker/index.js, scores live in the D1 database
 // bound as DB. The name must match the Cloudflare project's name.
 {
-  "name": "knox-voidrunner-endless",
+  "name": "volatile-void",
   "main": "worker/index.js",
   "compatibility_date": "2026-12-01",
-  // the site answers at knox-voidrunner-endless.knoxarok.workers.dev
+  // the site answers at volatile-void.knoxarok.workers.dev
   "workers_dev": true,
   "assets": {
     "directory": "./public",
@@ -14,8 +14,8 @@
   "d1_databases": [
     {
       "binding": "DB",
-      "database_name": "endless-scores",
-      "database_id": "44756a0e-b84f-4875-8a5a-6e88b5b15dd5"
+      "database_name": "volatile-void",
+      "database_id": "774d22c8-a70f-4a26-a0e9-e59155071222"
     }
   ]
 }

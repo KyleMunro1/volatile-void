@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
-<title>VOID RUNNER - ENDLESS</title>
+<title>VOLATILE VOID</title>
 <!-- Added to the home screen, the game is a standalone web app. That is not
      just cosmetic: WebKit exempts home-screen web apps from its 7-day wipe of
      script-writable storage, so an installed game keeps the player's name and
@@ -13,7 +13,7 @@
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black">
-<meta name="apple-mobile-web-app-title" content="Void Runner">
+<meta name="apple-mobile-web-app-title" content="Volatile Void">
 <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
 <link rel="icon" type="image/png" sizes="192x192" href="icons/icon-192.png">
 <style>
@@ -1542,7 +1542,7 @@ function bulletDmg(){return DMG*upDmg;}
 function pct(m){return Math.round((m-1)*100);}
 
 /* ================= waves ================= */
-var VERSION='V2.234';
+var VERSION='V2.235';
 var MAXWAVE=100;
 /* Difficulty is carried by HP, speed, concurrency and spawn rate rather than
    by ever-longer waves, so a late wave is savage but still finishes. */
@@ -7433,7 +7433,7 @@ function canFetch(){return typeof fetch==='function';}
    site does that fail: itch.io plays it from its own CDN inside a frame, and
    a Claude preview is the same. There the call goes to the board's full
    address, LB_HOST, instead. */
-var LB_HOST='knox-voidrunner-endless.knoxarok.workers.dev';
+var LB_HOST='volatile-void.knoxarok.workers.dev';
 function lbAway(){
   var h='',p='';try{h=String(location.hostname||'');p=String(location.protocol||'');}catch(e){}
   return !/^https?:$/.test(p)||/(^|\.)itch\.(io|zone)$/.test(h)||/(^|\.)hwcdn\.net$/.test(h)||/(^|\.)(claude\.ai|claudeusercontent\.com|anthropic\.com)$/.test(h);
@@ -7624,7 +7624,7 @@ function lbTop(){return LB_TOP+44;}              /* under its own 2x heading */
    competes with it for that strip any more - the board moved to the right.
    It used to shuffle itself upward to buy air for the build badge, which was
    only ever needed because a heading sat 30px under it. */
-var TITLE_K=5;                                /* 'VOID RUNNER' is 325px at 5x */
+var TITLE_K=5;                                /* 'VOLATILE VOID' is 385px at 5x */
 function titleY(){return 12;}
 function menuStackEnd(){return MENU_TOP;}   /* the board is beside the buttons now, not above them */
 /* Sized to what is in it, not run down to the bottom of the screen: held to
@@ -14233,7 +14233,7 @@ function drawSettings(){
   txtBig(fromMenu()?'SETTINGS':'PAUSED',W/2,st.ys[st.i.head],'#ffe066',2);
   if(setShowsRun())drawRunInfo(W/2,st.ys[st.i.info],infoWide());
   for(i=0;i<n;i++)drawRow(pageRect(i),rows[i][0],rows[i][1]);
-  txt('VOID RUNNER  '+VERSION,W/2,st.ys[st.i.ver],'#2e3f58',true);
+  txt('VOLATILE VOID  '+VERSION,W/2,st.ys[st.i.ver],'#2e3f58',true);
   if(confirmAct)drawConfirm();
 }
 /* one slider block: name, ON/OFF, the track and its value */
@@ -14623,7 +14623,7 @@ function drawLaunchShip(p){
 function drawMenuScreen(al,withShip){
   if(al<=0)return;
   ctx.globalAlpha=al;
-    txtBigOut('VOID RUNNER',W/2,titleY(),'#8fe9ff','#7a2fc4',TITLE_K);
+    txtBigOut('VOLATILE VOID',W/2,titleY(),'#8fe9ff','#7a2fc4',TITLE_K);
     /* Build badge, tucked under the wordmark's right shoulder and bobbing so it
        reads as a note stuck on rather than part of the title. There is no room
        beside the wordmark - at 3x it is 195 of the 256 columns - so it sits in

@@ -1,4 +1,4 @@
-/* Endless's leaderboard at /api/scores, for Cloudflare.
+/* Volatile Void's leaderboard at /api/scores, for Cloudflare.
  *
  * The same board the Netlify function ran - same rules, same answers - kept in
  * a D1 database bound as DB instead of Netlify Blobs. The game cannot tell
