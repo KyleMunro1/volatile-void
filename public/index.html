@@ -802,10 +802,10 @@ function idHash(v){
   for(i=0;i<v.length;i++)h=((h*33)^v.charCodeAt(i))>>>0;
   return h.toString(36);
 }
-/* V2.238: a personal hull belongs to an ACCOUNT now. The server hands it to
-   the account the first time its player signs in on a device that still has
-   their old recovery code saved, and from then on it follows them anywhere
-   they sign in. */
+/* V2.238: a personal hull belongs to an ACCOUNT now - the account's hull, as
+   the server reports it, and it follows its player anywhere they sign in.
+   (V3.8: it is set on the account by hand; the old recovery-code hand-over
+   could not work once the game moved to its new address.) */
 function shipUnlocked(i){
   var t=SHIP_THEMES[i];
   if(!t||!t.only)return true;
@@ -866,13 +866,30 @@ function shipOver(i){
   o.E=f.O;o.F=f.Y;
   return o;
 }
+/* V3.1: an AI run flies a white hull with the plain orange flame, so the
+   bot's ship never passes for yours. Only the look changes, for that run:
+   the hull and flame you picked are not touched, and come straight back the
+   moment the run is over. syncAiLook() is checked at the top of every frame,
+   so every way a bot run can start or end is covered by one test. */
+var AI_HULL={k:'AI',A:'#ffffff',B:'#cdd6e2',C:'#4a5566'},aiLook=false;
+function aiOver(){
+  var o={},k,f=FLAME_THEMES[0];
+  for(k in AI_HULL)o[k]=AI_HULL[k];
+  o.E=f.O;o.F=f.Y;
+  return o;
+}
+function syncAiLook(){
+  var want=!!(autoPlay&&state!==MENU);
+  if(want===aiLook)return;
+  aiLook=want;applyFlame();rebuildShip();
+}
 /* The menu shows the hull big, so it gets its own sprite at 9x rather than
    the 2x the playfield uses. Both are rebuilt on a colour change - either
    colour - and never per frame. */
 var MENU_SHIP_K=9,SHIP_RUN_K=2,SHIP_SPR,MENU_SHIP,SHIP_1X;
 function rebuildShip(){
   if(typeof HULL_CACHE!=='undefined'){HULL_CACHE={};HULL_CN=0;}
-  var sp=mk(SHIP,shipOver(shipTheme));
+  var sp=mk(SHIP,aiLook?aiOver():shipOver(shipTheme));
   /* The 1x hull is kept as well as the 2x and 9x ones. The launch draws from
      THIS at whatever size it is passing through, so every frame is a plain
      nearest-neighbour upscale of the original artwork. Scaling the 9x sprite
@@ -1034,8 +1051,11 @@ function hpOf(t){return t.flat?t.flat:t.hp*curw.hp*curseMul();}
 /* V2.232: INSANITY now has its own, much steeper rate - 10% a step (about
    37% a minute) from the moment the 30-minute boss falls. Still anchored to
    the wave-100 figure, so nothing jumps at the gate; it is the climb after
-   it that changes. */
-var INS_HP=1.10,         /* health past the gate: 10% a step */
+   it that changes.
+   V3.8: VOLATILITY, as it is called now, climbs at 25% a step - about 2.1x
+   a minute. From the gate's x125: x245 a minute in, x1,166 at three
+   minutes, x4,449 at five, about x198,000 at ten. */
+var INS_HP=1.25,         /* health past the gate: 25% a step */
     INS_GAP=0.9745,      /* spawn gap shrinks by this each wave */
     INS_GAPMIN=0.012,    /* 83 arrivals a second at the floor */
     INS_CONC_EVERY=3,    /* one more alien allowed on screen every N waves */
@@ -1525,6 +1545,10 @@ function fxA(){return fxOn?fxVal:0;}
    second of frames, and 120 is only offered when it comes out at 100+. */
 var fpsCap=null,dispHz=60,hzS=[],hzLast=0;
 try{var _fp=localStorage.getItem('vr_fps');if(_fp!==null)fpsCap=+_fp;}catch(e){}
+/* V2.240: SHOW FPS (Settings > Graphics) - frames actually drawn in the last
+   half second, counted in frame() and drawn by drawFps(). Off by default. */
+var showFps=false,fpsShow=0,fpsCnt=0,fpsT0=0,fpsUnderGear=false;
+try{showFps=localStorage.getItem('vv_showfps')==='1';}catch(e){}
 function fpsOptions(){
   var o=[30,60];
   if(dispHz>=100)o.push(120);
@@ -1552,7 +1576,7 @@ function bulletDmg(){return DMG*upDmg;}
 function pct(m){return Math.round((m-1)*100);}
 
 /* ================= waves ================= */
-var VERSION='V2.239';
+var VERSION='V3.16';
 var MAXWAVE=100;
 /* Difficulty is carried by HP, speed, concurrency and spawn rate rather than
    by ever-longer waves, so a late wave is savage but still finishes. */
@@ -1915,20 +1939,28 @@ function xpForLevel(L){
 /* ================= audio ================= */
 var AC=null;
 /* master / music / bullets, each with its own switch and level */
-var onMaster=true,onMusic=true,onShot=true;
-var sndMaster=1.0,sndMusic=1.0,sndShot=1.0;
+/* V3.1: and EFFECTS - every sound that is not music: guns, kills,
+   explosions, pickups, bosses, menu clicks. An older save has no setting for
+   it, so it loads on and full. */
+var onMaster=true,onMusic=true,onShot=true,onSfx=true;
+var sndMaster=1.0,sndMusic=1.0,sndShot=1.0,sndSfx=1.0;
 try{var _sv=JSON.parse(localStorage.getItem('vr_snd')||'null');
   if(_sv){onMaster=!!_sv.a;onMusic=!!_sv.b;onShot=!!_sv.c;
-    sndMaster=vol01(_sv.d);sndMusic=vol01(_sv.e);sndShot=vol01(_sv.f);}}catch(e){}
+    sndMaster=vol01(_sv.d);sndMusic=vol01(_sv.e);sndShot=vol01(_sv.f);
+    onSfx=(_sv.g===undefined)?true:!!_sv.g;sndSfx=vol01(_sv.h);}}catch(e){}
 /* A saved level that is missing or not a number (an older save, a garbled
    one) used to load as NaN - and a NaN volume reaches the audio engine as a
    value it refuses with an error. Anything that is not a number is full. */
 function vol01(v){v=+v;return (v===v&&isFinite(v))?Math.max(0,Math.min(1,v)):1;}
 function saveSnd(){try{localStorage.setItem('vr_snd',JSON.stringify(
-  {a:onMaster,b:onMusic,c:onShot,d:sndMaster,e:sndMusic,f:sndShot}));}catch(e){}}
+  {a:onMaster,b:onMusic,c:onShot,d:sndMaster,e:sndMusic,f:sndShot,g:onSfx,h:sndSfx}));}catch(e){}}
 function vmul(){return onMaster?sndMaster:0;}
 function musVol(){return vmul()*(onMusic?sndMusic:0);}
-function shotVol(){return vmul()*(onShot?sndShot:0);}
+/* V3.1: BULLETS is gone from the Sound page - the guns are on EFFECTS with
+   everything else that is not music. onShot and sndShot are still read from
+   an old save so it loads cleanly, and nothing plays through them now. */
+function sfxVol(){return onSfx?sndSfx:0;}
+function shotVol(){return vmul()*sfxVol();}
 function ac(){
   if(!AC){try{AC=new (window.AudioContext||window.webkitAudioContext)();}catch(e){AC=null;}}
   if(AC&&AC.state==='suspended'){
@@ -1940,7 +1972,7 @@ function beep(f,dur,vol,type,slide,ch){
      aliens. That is a second and a half of shooting and spawning arriving in
      one go, which without this lands as a single burst of noise. */
   if(tutQuiet)return;
-  var lv=vol*vmul()*(ch===undefined?1:ch);
+  var lv=vol*vmul()*(ch===undefined?sfxVol():ch);
   if(!(lv>0.0002))return;           /* written this way round so NaN stops here too */
   var a=ac();if(!a)return;
   var o=a.createOscillator(),g=a.createGain();
@@ -1956,6 +1988,7 @@ function beep(f,dur,vol,type,slide,ch){
 /* white noise pushed through a sweeping filter - this is what gives the
    explosions body instead of the thin beeps they were before */
 function burstNoise(dur,vol,f0,f1,q,type){
+  vol*=sfxVol();
   if(!(vol*vmul()>0.0002))return;var a=ac();if(!a)return;
   var n=Math.floor(a.sampleRate*dur);if(!(n>=1))return;
   var b=a.createBuffer(1,n,a.sampleRate),d=b.getChannelData(0);
@@ -1969,7 +2002,8 @@ function burstNoise(dur,vol,f0,f1,q,type){
   src.connect(flt);flt.connect(g);g.connect(sbus(a));src.start();
 }
 function noise(dur,vol){
-  if(vol*vmul()<=0.0002)return;var a=ac();if(!a)return;
+  vol*=sfxVol();
+  if(!(vol*vmul()>0.0002))return;var a=ac();if(!a)return;
   var n=Math.floor(a.sampleRate*dur),buf=a.createBuffer(1,n,a.sampleRate),d=buf.getChannelData(0);
   for(var i=0;i<n;i++)d[i]=(Math.random()*2-1)*(1-i/n);
   var s=a.createBufferSource(),g=a.createGain();
@@ -2001,7 +2035,7 @@ function nbuf(a){
 /* a tone, f0 sliding to f1 across dur */
 function stone(t0,f0,f1,dur,vol,type,att,ch){
   if(tutQuiet)return;
-  var lv=vol*vmul()*(ch===undefined?1:ch);if(!(lv>0.0002))return;
+  var lv=vol*vmul()*(ch===undefined?sfxVol():ch);if(!(lv>0.0002))return;
   var a=ac();if(!a)return;
   var T=a.currentTime+t0,o=a.createOscillator(),g=a.createGain();
   att=att||0.002;
@@ -2019,7 +2053,7 @@ function stone(t0,f0,f1,dur,vol,type,att,ch){
 /* noise through a filter that sweeps f0 to f1 across dur */
 function snoise(t0,dur,vol,ft,f0,f1,q,att,ch){
   if(tutQuiet)return;
-  var lv=vol*vmul()*(ch===undefined?1:ch);if(!(lv>0.0002))return;
+  var lv=vol*vmul()*(ch===undefined?sfxVol():ch);if(!(lv>0.0002))return;
   var a=ac();if(!a)return;
   var T=a.currentTime+t0,s=a.createBufferSource(),f=a.createBiquadFilter(),g=a.createGain();
   att=att||0.001;
@@ -2037,7 +2071,7 @@ function snoise(t0,dur,vol,ft,f0,f1,q,att,ch){
    swelling, or settling */
 function sgurgle(t0,f0,f1,dur,vol,rate,ch){
   if(tutQuiet)return;
-  var lv=vol*vmul()*(ch===undefined?1:ch);if(!(lv>0.0002))return;
+  var lv=vol*vmul()*(ch===undefined?sfxVol():ch);if(!(lv>0.0002))return;
   var a=ac();if(!a)return;
   var T=a.currentTime+t0,o=a.createOscillator(),l=a.createOscillator(),
       g=a.createGain(),d=a.createGain(),f=a.createBiquadFilter();
@@ -2054,31 +2088,51 @@ function sgurgle(t0,f0,f1,dur,vol,rate,ch){
   o.start(T);l.start(T);o.stop(T+dur+0.03);l.stop(T+dur+0.03);
 }
 /* ---- an alien bursting from the inside ----
-   k: 0 a scout, about 0.45 a drone, 1 a brute, 1.6 a boss. A breath of
-   swelling gurgle, then the burst - a deep thump with a crack on its
-   front, a body of noise whose filter falls from bright to dull, a wet
-   mid-range slap - then the bits of it landing, a scatter of short wet
-   splats, and a low wobble as it settles. Bigger aliens are deeper,
-   longer and wetter. Held to a handful in any eighth of a second so a
-   black hole emptying a crowd swells rather than turning to mush. */
+   k: 0 a scout, about 0.45 a drone, 1 a brute, 1.6 a boss.
+   V3.2: a SPLATTER rather than an explosion. The old one led with a deep
+   sine thump and a long rumble of falling noise, which is the sound of a
+   bang. This leads with the wet part: a slap of mid-range noise whose band
+   drops fast, a resonant squelch sweeping down under it, only a short
+   soft knock for weight, then the spray - a burst of tiny bright droplets,
+   most of them straight away and a few trailing - and a couple of drips
+   landing a moment later, each a little falling plip. Bigger aliens are
+   lower, wetter and spray further. Held to a handful in any eighth of a
+   second so a black hole emptying a crowd swells rather than turning to
+   mush. */
 var goreLog=[];
 function gore(k){
   var a=ac();if(!a||tutQuiet)return;
-  var now=a.currentTime,i,m,v,p,kk=Math.min(k,1);
-  for(i=goreLog.length-1;i>=0;i--)if(now-goreLog[i]>0.12)goreLog.splice(i,1);
+  var now=a.currentTime,i,n,v,t,f,kk=Math.min(k,1),kb=Math.min(k,1.5);
+  for(i=goreLog.length-1;i>=0;i--)if(now-goreLog[i]>0.12||now<goreLog[i])goreLog.splice(i,1);
   if(goreLog.length>=(k>=1?6:4))return;
   goreLog.push(now);
-  v=0.55+0.45*kk;                                  /* scouts die all the time: keep them lighter */
-  p=0.018+0.02*kk;
-  sgurgle(0,95-25*kk,150-30*kk,p+0.035,0.16*v,40-12*kk);
-  stone(p,175-65*Math.min(k,1.4),36,0.20+0.24*k,(0.34+0.12*Math.min(k,1.5))*v,'sine',0.003);
-  snoise(p,0.012,0.20*v,'highpass',2600,2600,0,0.0005);
-  snoise(p,0.26+0.36*k,(0.30+0.06*k)*v,'lowpass',2400-700*kk,100,2.2,0.003);
-  snoise(p,0.14+0.10*k,0.17*v,'bandpass',950,380,1.4,0.002);
-  m=3+Math.round(4*Math.min(k,1.5));
-  for(i=0;i<m;i++)snoise(p+0.04+Math.random()*(0.16+0.2*k),0.02+Math.random()*0.035,
-                         0.09*v*(1-i/(m+1)),'bandpass',900+Math.random()*2400,500,2.5,0.001);
-  sgurgle(p+0.05,64-14*kk,42,0.22+0.32*k,(0.10+0.05*k)*v,16+6*k);
+  /* level matched to the old burst by ear-weighted loudness (A-weighted,
+     measured on offline renders): the splat has no big bass, so it needs
+     more level to land as hard. Scouts die all the time: still the lightest. */
+  v=1.0+1.7*kk;
+  /* the slap: a wet smack whose band drops out from under it */
+  snoise(0,0.05+0.06*k,0.34*v,'bandpass',2200-900*kk,420-120*kk,2.2,0.0008);
+  /* the squelch: a resonant lowpass sweeping down - the "wet" in it */
+  snoise(0.004,0.08+0.10*k,0.22*v,'lowpass',3400-1200*kk,260,7,0.002);
+  /* a short soft knock, so it has a body without booming */
+  stone(0,150-60*kk,62-20*kk,0.06+0.07*k,(0.16+0.08*kb)*v,'sine',0.002);
+  /* the spray: tiny bright droplets, bunched at the front. V3.3: packed
+     into the first few hundredths of a second - they used to trail on for
+     up to a fifth of one, which is what made it sound long */
+  n=6+Math.round(5*kb);
+  for(i=0;i<n;i++){
+    t=0.004+Math.pow(Math.random(),1.7)*(0.035+0.03*k);
+    f=2200+Math.random()*3600-700*kk;
+    snoise(t,0.006+Math.random()*0.010,0.11*v*(1-0.6*i/n),'bandpass',f,f*0.7,4,0.0005);
+  }
+  /* the drips: one or two quick falling plips, close behind the burst
+     (V3.3 - they landed as late as a third of a second after it) */
+  n=1+Math.round(kb);
+  for(i=0;i<n;i++){
+    t=0.03+Math.random()*(0.035+0.025*k);
+    f=(1300-450*kk)*(0.75+Math.random()*0.5);
+    stone(t,f,f*0.42,0.022+0.008*kk,0.06*v,'sine',0.001);
+  }
 }
 /* ---- the laser's hum: a held, slightly beating buzz whose filter opens as
    the beam warms up. Kept alive while the beam is on and faded the moment
@@ -2128,7 +2182,7 @@ var sfx={
      under it and a tick of metal on top */
   shoot:function(){
     if(gameT-shotSndT<1/SHOT_SND_MAX)return;
-    shotSndT=gameT;var c=onShot?sndShot:0;
+    shotSndT=gameT;var c=sfxVol();
     snoise(0,0.022,0.12,'bandpass',2600,1700,1.2,0.0005,c);
     stone(0,260,105,0.045,0.09,'triangle',0.001,c);
     stone(0,1500,900,0.012,0.025,'square',0.0005,c);
@@ -2139,7 +2193,7 @@ var sfx={
      already was, and the later key won: the shotgun played a rock going off */
   /* the shotgun: a crack, a chest-deep thump and a blast of noise closing
      down, then - if it has had time to - the pump racking, chk-chk */
-  sgun:function(){var c=onShot?sndShot:0;
+  sgun:function(){var c=sfxVol();
     snoise(0,0.018,0.21,'highpass',4500,4500,0,0.0005,c);
     stone(0,120,42,0.17,0.31,'sine',0.002,c);
     snoise(0,0.22,0.26,'lowpass',4000,240,1.0,0.002,c);
@@ -2147,10 +2201,10 @@ var sfx={
       snoise(0.20,0.018,0.07,'bandpass',2300,2300,3,0.0005,c);stone(0.20,720,500,0.02,0.022,'square',0.0005,c);
       snoise(0.29,0.022,0.08,'bandpass',1600,1600,3,0.0005,c);stone(0.29,520,380,0.025,0.024,'square',0.0005,c);}},
   /* a missile let go: a heavy latch clunk */
-  release:function(){var c=onShot?sndShot:0;
+  release:function(){var c=sfxVol();
     stone(0,210,90,0.06,0.06,'triangle',0.001,c);snoise(0,0.04,0.06,'bandpass',1400,900,2,0.0005,c);},
   /* its motor lighting: a whoosh that climbs, over a low roar */
-  ignite:function(){var c=onShot?sndShot:0;
+  ignite:function(){var c=sfxVol();
     snoise(0,0.5,0.13,'bandpass',450,2800,0.9,0.06,c);
     snoise(0,0.45,0.075,'lowpass',200,900,0.7,0.04,c);
     stone(0,60,92,0.4,0.024,'sawtooth',0.05,c);},
@@ -2164,19 +2218,19 @@ var sfx={
     snoise(0,0.55,0.28,'lowpass',3200,80,1.2,0.003);
     for(var i=0;i<6;i++)snoise(0.08+Math.random()*0.42,0.008+Math.random()*0.012,0.05,'highpass',2000+Math.random()*3000,2000,0,0.0005);},
   /* the laser: a rising zip as it lands; the hum carries it after that */
-  laser:function(){var c=onShot?sndShot:0;
+  laser:function(){var c=sfxVol();
     stone(0,180,880,0.12,0.06,'sawtooth',0.004,c);snoise(0,0.08,0.06,'bandpass',3200,5200,2,0.002,c);},
   /* overheating: a long vent of steam and a falling whine */
-  overheat:function(){var c=onShot?sndShot:0;
+  overheat:function(){var c=sfxVol();
     snoise(0,0.7,0.07,'highpass',5000,1800,0.7,0.02,c);
     stone(0,820,130,0.42,0.035,'triangle',0.003,c);stone(0,2600,2600,0.03,0.015,'square',0.0005,c);},
   /* cooled and ready: a small two-note ping */
-  lsReady:function(){var c=onShot?sndShot:0;
+  lsReady:function(){var c=sfxVol();
     stone(0,1760,1760,0.10,0.020,'sine',0.002,c);stone(0.07,2637,2637,0.14,0.018,'sine',0.002,c);},
   /* the sniper: the supersonic crack first, a deep report under it, the
      report coming back off something far away, and - when it has time - the
      bolt working, ch-chk */
-  snipe:function(){var c=onShot?sndShot:0;
+  snipe:function(){var c=sfxVol();
     snoise(0,0.008,0.30,'highpass',5000,5000,0,0.0003,c);
     stone(0,105,38,0.30,0.26,'sine',0.002,c);
     snoise(0,0.30,0.16,'lowpass',2200,180,1.2,0.002,c);
@@ -2203,12 +2257,12 @@ var sfx={
   clang:function(){noise(0.05,0.05);beep(190,0.05,0.035,'square',120);},
   /* a pillar breaking on an alien: struck metal - three partials that do
      not line up, so it rings like a bar and not a note - and a thud */
-  pillar:function(){if(gameT-plSndT<0.035)return;plSndT=gameT;var c=onShot?sndShot:0;
+  pillar:function(){if(gameT-plSndT<0.035)return;plSndT=gameT;var c=sfxVol();
     stone(0,620,600,0.26,0.07,'sine',0.001,c);stone(0,1557,1530,0.16,0.042,'sine',0.001,c);
     stone(0,2420,2400,0.10,0.028,'sine',0.001,c);snoise(0,0.02,0.10,'bandpass',3400,3400,2,0.0005,c);
     stone(0,150,70,0.07,0.085,'sine',0.002,c);},
   /* one coming back: a soft rising zip */
-  plBuild:function(){if(gameT-plBuildT<0.09)return;plBuildT=gameT;var c=onShot?sndShot:0;
+  plBuild:function(){if(gameT-plBuildT<0.09)return;plBuildT=gameT;var c=sfxVol();
     stone(0,380,1150,0.10,0.014,'sine',0.01,c);stone(0.02,760,2300,0.08,0.006,'triangle',0.01,c);},
   /* V2.202: an item shard opening, timed to the animation. The fragments
      fly in on a rising breath of air and land one by one as glass ticks
@@ -2376,7 +2430,7 @@ var sfx={
   dodge:function(){snoise(0,0.16,0.08,'bandpass',900,4200,1.6,0.01);
     stone(0,900,2200,0.12,0.025,'sine',0.006);},
   /* the gas going out: a valve's hiss, a soft fwump and a few bubbles */
-  gas:function(){var c=onShot?sndShot:0;
+  gas:function(){var c=sfxVol();
     snoise(0,0.6,0.08,'bandpass',2800,2200,0.6,0.03,c);
     snoise(0,0.35,0.09,'lowpass',500,140,0.7,0.01,c);
     stone(0,85,55,0.22,0.08,'sine',0.004,c);
@@ -2396,12 +2450,39 @@ var sfx={
   killBrute:function(){gore(1);},
   /* The old sting fell 330-262-196-131, and a descending line reads as a
      defeat however big the explosion in front of it is. It climbs now. */
-  killBoss:function(){gore(1.6);
-    beep(392,0.28,0.070,'sawtooth',300);
-    [523,659,784,1046,1318].forEach(function(f,i){
-      setTimeout(function(){beep(f,0.24,0.070,'square');},140+i*115);});
-    setTimeout(function(){beep(1568,0.55,0.075,'triangle');
-                          beep(784,0.70,0.040,'sine');},140+5*115);},
+  /* V3.4: a boss going down is an EVENT. The biggest splatter, under a
+     crack and a sub-bass drop that takes a full second to bottom out, a
+     roar of noise closing from bright to dull, and the hit echoing back
+     twice as if off something far away. Over it, a dark minor stab that
+     lifts into a bright major chord half a second later - the menace, then
+     the win - with a scatter of glints as it rings. It has the first 0.9s
+     to itself: that is when the BOSS REWARD banner and its own sound come
+     in (BR_DELAY), so the chord is fading under them by then. All placed on
+     the audio clock, so it renders offline exactly as it plays. */
+  killBoss:function(){var i,f,q;
+    gore(1.6);
+    /* the hit */
+    snoise(0,0.025,0.30,'highpass',5200,3000,0,0.0005);
+    stone(0,130,28,1.15,0.55,'sine',0.002);
+    snoise(0,1.0,0.34,'lowpass',3600,60,1.0,0.003);
+    sgurgle(0.02,72,38,1.0,0.20,13);
+    /* the echoes, further off each time */
+    [[0.24,0.5],[0.48,0.28]].forEach(function(e){
+      stone(e[0],100,34,0.42,0.30*e[1],'sine',0.003);
+      snoise(e[0],0.38,0.22*e[1],'lowpass',1600,80,0.8,0.004);});
+    /* the stab: G minor, low and wide, each note doubled a hair sharp -
+       a tenth of a second in, once the crack has cleared, or it is lost */
+    [98,147,196,233].forEach(function(f){
+      stone(0.10,f,f,0.40,0.065,'sawtooth',0.006);stone(0.10,f*1.006,f*1.006,0.40,0.040,'sawtooth',0.006);});
+    /* ...lifting to G major, brighter and higher, ringing on */
+    [98,147,196,247,294,392].forEach(function(f,i){
+      stone(0.46,f,f,0.85,0.034-0.002*i,'sawtooth',0.02);
+      stone(0.46,f*2,f*2,0.75,0.012,'triangle',0.02);});
+    stone(0.46,1568,1568,0.9,0.020,'sine',0.03);
+    /* glints */
+    for(i=0;i<9;i++){q=0.5+Math.random()*0.5;f=1800+Math.random()*2600;
+      stone(q,f,f*1.02,0.09,0.014,'sine',0.001);}
+  },
   /* ---- a level up: the boss fanfare's shape, half the length. Same rising
      arpeggio into a ringing top note, but a bright sparkle instead of the
      boss's boom, and it lands in about 0.7s rather than 1.4 - this fires
@@ -2588,6 +2669,38 @@ function swTom(a,B,at,f0,v){
   g.gain.exponentialRampToValueAtTime(0.0001,at+0.3);
   o.connect(g);g.connect(B.in);g.connect(B.gate);o.start(at);o.stop(at+0.32);
 }
+/* V3.9: a clap on the backbeat from stage 4 - three quick bursts of
+   bandpassed noise, the last one ringing into the gated reverb */
+function swClap(a,B,at,v){
+  var i,s,f,g,t;
+  for(i=0;i<3;i++){t=at+i*0.011;
+    s=a.createBufferSource();f=a.createBiquadFilter();g=a.createGain();
+    s.buffer=nbuf(a);f.type='bandpass';f.frequency.value=1200;f.Q.value=1.4;
+    g.gain.setValueAtTime(0.0001,t);g.gain.linearRampToValueAtTime((i<2?0.16:0.24)*v,t+0.001);
+    g.gain.exponentialRampToValueAtTime(0.0001,t+(i<2?0.012:0.16));
+    s.connect(f);f.connect(g);g.connect(B.in);if(i===2)g.connect(B.gate);
+    s.start(t,Math.random());s.stop(t+0.18);}
+}
+/* a whole bar of noise rising into the next one - the build before the crash */
+function swRiser(a,B,at,len,v){
+  var s=a.createBufferSource(),f=a.createBiquadFilter(),g=a.createGain();
+  s.buffer=nbuf(a);s.loop=true;f.type='bandpass';f.Q.value=2.5;
+  f.frequency.setValueAtTime(400,at);f.frequency.exponentialRampToValueAtTime(7000,at+len);
+  g.gain.setValueAtTime(0.0001,at);g.gain.exponentialRampToValueAtTime(0.10*v,at+len*0.95);
+  g.gain.linearRampToValueAtTime(0.0001,at+len+0.02);
+  s.connect(f);f.connect(g);g.connect(B.in);g.connect(B.rev);s.start(at);s.stop(at+len+0.05);
+}
+/* VOLATILITY's alarm: a hard detuned saw stab that bends down, on the beat */
+function swSiren(a,B,at,m,len,v){
+  var f=a.createBiquadFilter(),g=a.createGain(),i,o;
+  f.type='lowpass';f.frequency.setValueAtTime(4200,at);f.frequency.exponentialRampToValueAtTime(900,at+len);f.Q.value=3;
+  g.gain.setValueAtTime(0.0001,at);g.gain.linearRampToValueAtTime(0.05*v,at+0.006);
+  g.gain.exponentialRampToValueAtTime(0.0001,at+len);
+  f.connect(g);g.connect(B.in);g.connect(B.dly);
+  for(i=-1;i<=1;i+=2){o=a.createOscillator();o.type='sawtooth';
+    o.frequency.setValueAtTime(mtof(m),at);o.frequency.exponentialRampToValueAtTime(mtof(m-1.5),at+len);
+    o.detune.value=i*14;o.connect(f);o.start(at);o.stop(at+len+0.02);}
+}
 /* the bass: a saw and a sine an octave down through a plucked filter */
 function swBass(a,B,at,m,len,v){
   var o=a.createOscillator(),u=a.createOscillator(),f=a.createBiquadFilter(),g=a.createGain();
@@ -2631,25 +2744,48 @@ function swLead(a,B,at,m,dur,v){
     lg.connect(o.detune);o.connect(f);o.start(at);o.stop(at+dur+0.3);}
   l.start(at);l.stop(at+dur+0.3);
 }
-/* which layers are playing at a wave */
+/* which layers are playing at a wave. V3.9: the track starts already
+   driving and is at full tilt by about five minutes, where it used to take
+   twelve: stage 1 from the first second, the arpeggio at 0:36, backbeat and
+   four-on-the-floor at 1:30, the lead at 2:42, everything at 4:48 - and a
+   sixth stage of its own once VOLATILITY starts. */
 function musStage(w){
-  if(w<2)return 0;
-  if(w<6)return 1;
-  if(w<12)return 2;
-  if(w<22)return 3;
-  if(w<40)return 4;
+  if(w>=MAXWAVE)return 6;
+  if(w<2)return 1;
+  if(w<5)return 2;
+  if(w<9)return 3;
+  if(w<16)return 4;
   return 5;
 }
+/* 116 at the start (it was 108), a beat a step, 150 by about ten minutes,
+   and 158 through VOLATILITY */
+function musBpm(w){return w>=MAXWAVE?158:Math.min(150,116+w);}
 /* one sixteenth of the track, at time at */
 function swStep(a,B,st,at,sd,S){
   var bar=Math.floor(st/16)%8,s=st%16,C=SW_CH[bar],i,L;
   if(s===0)swPad(a,B,at,C.p,sd*16,S===0?0.8:1);
+  /* V3.9: from stage 3 the bass runs in sixteenths, an octave jump on every
+     offbeat - the engine of the track */
   if(S===0){if(s===0||s===8)swBass(a,B,at,C.b,sd*7,0.9);}
+  else if(S>=3)swBass(a,B,at,C.b+(s%2===1?12:0),sd*0.85,s%4===0?1.05:0.8);
   else if(s%2===0)swBass(a,B,at,C.b+(s%4===2?12:0),sd*1.7,1);
+  var kv=S>=4?1.15:1;
   if(S===0){if(s===0)swKick(a,B,at,0.8);}
   else if(S<3){if(s===0||s===8)swKick(a,B,at,1);}
-  else if(s%4===0)swKick(a,B,at,1);
+  else if(s%4===0)swKick(a,B,at,kv);
+  /* a pickup kick into every other bar, every bar in VOLATILITY */
+  if(S>=5&&s===14&&(S>=6||bar%2===1))swKick(a,B,at,0.75);
   if(S>=3&&(s===4||s===12))swSnare(a,B,at,1);
+  if(S>=4&&(s===4||s===12))swClap(a,B,at,1);
+  /* the build: a riser across the last bar of the eight, into the crash */
+  if(S>=4&&bar===7&&s===0)swRiser(a,B,at,sd*16,S>=6?1.3:1);
+  /* VOLATILITY: an alarm on every beat, a snare roll closing each half,
+     and a crash every four bars */
+  if(S>=6){
+    if(s%4===0)swSiren(a,B,at,C.p[0]+24,sd*2.6,s===0?1.2:0.8);
+    if((bar===3||bar===7)&&s>=12)swSnare(a,B,at,0.5+0.15*(s-12));
+    if(bar===4&&s===0)swCrash(a,B,at,1);
+  }
   if(S>=1&&s%4===2)swHat(a,B,at,0.9,S>=5&&s===14);
   if(S>=5&&s%2===1)swHat(a,B,at,0.45,false);
   if(S>=2){var ns=[C.p[0]+12,C.p[1]+12,C.p[2]+12,C.p[0]+24];
@@ -2659,22 +2795,67 @@ function swStep(a,B,st,at,sd,S){
   if(S>=3&&bar===0&&s===0&&st>0)swCrash(a,B,at,1);
   if(S>=5&&bar===7&&s>=12&&s<=14)swTom(a,B,at,[190,150,115][s-12],1);
 }
+/* ---- V3.9: the menu's own track ----
+   The same eight chords at a slow 86, everything softer and wider: the pads
+   swell in over half a bar, the bass holds a note per bar, a quiet arpeggio
+   in eighths drifts through the echo, a bell picks out a tune every other
+   bar, and a heartbeat of soft kick and an open hat keep it moving without
+   ever pushing. It plays wherever you are before a run - the menu, the
+   board, unlocks, the opposition and the settings from the menu. */
+var MENU_BPM=86,MENU_BELL=[[0,76],[6,72],[10,69]],MENU_BELL2=[[0,74],[6,77],[10,76]];
+function swBell(a,B,at,m,v){
+  var o=a.createOscillator(),t=a.createOscillator(),g=a.createGain();
+  o.type='sine';o.frequency.value=mtof(m);t.type='triangle';t.frequency.value=mtof(m+12);
+  g.gain.setValueAtTime(0.0001,at);g.gain.linearRampToValueAtTime(0.05*v,at+0.004);
+  g.gain.exponentialRampToValueAtTime(0.0001,at+1.6);
+  var h=a.createGain();h.gain.value=0.25;
+  o.connect(g);t.connect(h);h.connect(g);g.connect(B.in);g.connect(B.rev);g.connect(B.dly);
+  o.start(at);t.start(at);o.stop(at+1.7);t.stop(at+1.7);
+}
+function swMenuStep(a,B,st,at,sd){
+  var bar=Math.floor(st/16)%8,s=st%16,C=SW_CH[bar],i,L;
+  if(s===0)swPad(a,B,at,C.p,sd*16,1.4);
+  if(s===0)swBass(a,B,at,C.b,sd*16,0.7);
+  if(s%2===0){var ns=[C.p[0]+12,C.p[1]+12,C.p[2]+12,C.p[1]+24];swArp(a,B,at,ns[SW_ARP[s]],sd*2,0.55);}
+  if(s===0||s===10)swKick(a,B,at,0.5);
+  if(s===8)swHat(a,B,at,0.6,true);
+  if(bar%2===0){L=(bar%4===0)?MENU_BELL:MENU_BELL2;
+    for(i=0;i<L.length;i++)if(L[i][0]===s)swBell(a,B,at,L[i][1]+(bar>=4?-2:0),1.25);}
+}
 function musicTick(){
   var a=ac(),B=mbus();
   if(!a||!B||!MUS.playing)return;
-  var sd=60/MUS.bpm/4;
+  var menu=MUS.mode==='menu',sd=60/(menu?MENU_BPM:MUS.bpm)/4;
   B.dl.delayTime.setTargetAtTime(sd*3,a.currentTime,0.1);
   while(MUS.nextT<a.currentTime+0.16){
-    swStep(a,B,MUS.step,MUS.nextT,sd,MUS.stage);
+    if(menu)swMenuStep(a,B,MUS.step,MUS.nextT,sd);
+    else swStep(a,B,MUS.step,MUS.nextT,sd,MUS.stage);
     MUS.nextT+=sd;MUS.step++;
   }
 }
-MUS.start=function(){
+MUS.mode='';
+/* start(mode): 'game' unless it says 'menu'. Switching from one track to
+   the other fades the old one out first, so nothing rings over the change. */
+MUS.start=function(mode){
+  mode=mode||'game';
+  if(MUS.playing&&MUS.mode!==mode)MUS.stop();
   var a=ac();if(!a)return;mbus();syncVol();
-  MUS.playing=true;MUS.step=0;MUS.nextT=a.currentTime+0.08;
+  MUS.mode=mode;MUS.playing=true;MUS.step=0;MUS.nextT=a.currentTime+0.08;
   if(!MUS.timer)MUS.timer=setInterval(musicTick,25);
   musicTick();
 };
+/* Called every frame: the menu track runs while you are anywhere before a
+   run, and only once the audio is already running - a page may not start
+   sound before you have touched it, so this never makes the audio itself. */
+function menuMusicState(){
+  return state===MENU||state===BOARD||state===UNLK||state===OPP||
+         (state===SETTINGS&&setBack===MENU)||(state===INFO&&infoBack===SETTINGS&&setBack===MENU);
+}
+function musSync(){
+  var want=menuMusicState();
+  if(want){if(!(MUS.playing&&MUS.mode==='menu')&&AC&&AC.state==='running')MUS.start('menu');}
+  else if(MUS.playing&&MUS.mode==='menu')MUS.stop();
+}
 /* A pad rings for a whole bar and the reverb for two seconds, so stopping
    cuts the bus away with a short fade rather than leaving them hanging. The
    next start builds a fresh one. */
@@ -2883,37 +3064,42 @@ function pageRect(i){
   return {x:UI_X+22,y:st.ys[st.i.rows]+i*(SET_ROW_H+st.rowGap),w:212,h:SET_ROW_H};
 }
 function backRect(){return {x:UI_X+22,y:H-56,w:212,h:26};}
-var CHAN=[['MASTER','#4fa3ff'],['MUSIC','#c86bff'],['BULLETS','#ffb03a'],['EFFECTS','#5ed426']];
+var CHAN=[['MASTER','#4fa3ff'],['MUSIC','#c86bff'],['BULLETS','#ffb03a'],['VISUAL EFFECTS','#5ed426'],['EFFECTS','#ff8a2b']];
 var dragChan=-1;
-var SND_N=3;                       /* the sound page's channels; CHAN[3] is EFFECTS, on GRAPHICS */
+/* The sound page's channels, top to bottom. CHAN[3] is the visual EFFECTS
+   slider on GRAPHICS. The sound EFFECTS channel (V3.1) came after it, so it
+   is CHAN[4]; CHAN[2], BULLETS, is no longer shown - the guns are effects. */
+var SND_CH=[0,1,4],SND_N=SND_CH.length;
 function chanRect(i){
-  var h=54,gap=10;
-  if(i===3)return {x:UI_X+20,y:80,w:216,h:h};
-  var n=SND_N,tot=n*h+(n-1)*gap;
+  if(i===3)return {x:UI_X+20,y:80,w:216,h:54};
+  /* past three they get a little shorter and closer, so the last still
+     clears BACK */
+  var h=SND_N>3?48:54,gap=SND_N>3?8:10,n=SND_N,tot=n*h+(n-1)*gap,k=SND_CH.indexOf(i);
   var top=Math.max(72,Math.round((H-56-tot)/2));
-  return {x:UI_X+20,y:top+i*(h+gap),w:216,h:h};
+  return {x:UI_X+20,y:top+k*(h+gap),w:216,h:h};
 }
 function chanToggle(i){var r=chanRect(i);return {x:r.x+r.w-60,y:r.y+4,w:56,h:20};}
 function chanTrack(i){var r=chanRect(i);return {x:r.x+14,y:r.y+34,w:r.w-62,h:6};}
 function chanGrab(i){var r=chanRect(i);return {x:r.x+6,y:r.y+26,w:r.w-12,h:24};}
-function chanOn(i){return i===0?onMaster:(i===1?onMusic:(i===2?onShot:fxOn));}
-function chanVal(i){return i===0?sndMaster:(i===1?sndMusic:(i===2?sndShot:fxVal));}
+function chanOn(i){return i===0?onMaster:(i===1?onMusic:(i===2?onShot:(i===4?onSfx:fxOn)));}
+function chanVal(i){return i===0?sndMaster:(i===1?sndMusic:(i===2?sndShot:(i===4?sndSfx:fxVal)));}
 function chanToggleHit(i){
   if(i===3){fxOn=!fxOn;saveFx();sfx.pick();return;}
-  if(i===0)onMaster=!onMaster;else if(i===1)onMusic=!onMusic;else onShot=!onShot;
+  if(i===0)onMaster=!onMaster;else if(i===1)onMusic=!onMusic;else if(i===2)onShot=!onShot;else onSfx=!onSfx;
   syncVol();saveSnd();sfx.pick();
 }
 function chanSet(i,mx){
   var t=chanTrack(i),v=Math.max(0,Math.min(1,(mx-t.x)/t.w));
   v=Math.round(v*20)/20;                       /* 5% steps */
   if(i===3){fxVal=v;saveFx();return;}
-  if(i===0)sndMaster=v;else if(i===1)sndMusic=v;else sndShot=v;
+  if(i===0)sndMaster=v;else if(i===1)sndMusic=v;else if(i===2)sndShot=v;else sndSfx=v;
   syncVol();saveSnd();
 }
 /* One 3-across grid of 60x46 squares, 72 apart, so it spans 204. Used twice
    on the customise page: hulls in the left half, bullet colours in the right.
    `cx` is where the grid's middle sits. */
-var SW_W=60,SW_H=46,SW_DX=72,SW_DY=56,SW_SPAN=2*SW_DX+SW_W;
+/* V3.12: a little smaller, to make room for the ship on the left */
+var SW_W=52,SW_H=44,SW_DX=58,SW_DY=52,SW_SPAN=2*SW_DX+SW_W,SW_GAP=24;
 function swatchGrid(i,n,cx,top){
   var row=Math.floor(i/3),col=i%3;
   /* A lone square on the last row sits in the middle rather than hanging off
@@ -2926,13 +3112,131 @@ function swatchGrid(i,n,cx,top){
 }
 /* The two columns of the customise page. Both grids start at the same height
    so the two headings line up. */
-function swatchTop(){
-  var n=Math.max(shipList().length,FLAME_THEMES.length);
-  var rows=Math.ceil(n/3),tot=rows*SW_H+(rows-1)*(SW_DY-SW_H);
-  return Math.max(104,Math.round((H-56-tot)/2)+8);
+/* V3.12: the customise page is the ship, big, where it sits on the menu -
+   the same column, a little larger - with the hull and flame grids beside
+   it on the right. Whatever you pick shows on it at once, and with a mouse
+   whatever you point at shows on it before you pick. */
+var CUST_K=11;
+function custShipCX(){var p=shipPanel();return p.x+Math.round(p.w/2);}
+/* the middle of the space right of the ship's column, where the grids,
+   the title and BACK all centre */
+function custBlockCX(){var p=shipPanel(),l=p.x+p.w+12;return Math.round(l+(W-16-l)/2);}
+/* The title, the two grids and their headings move as one block, centred
+   on the ship's body - so a seventh hull adding a row keeps it balanced. */
+function custTop(){
+  var n=Math.max(shipList().length,FLAME_THEMES.length),rows=Math.ceil(n/3),
+      gh=rows*SW_H+(rows-1)*(SW_DY-SW_H);
+  return Math.max(30,Math.round(H/2-34-(62+gh)/2));
 }
-function hullCX(){return Math.round(W/2-SW_SPAN/2-20);}
-function flameCX(){return Math.round(W/2+SW_SPAN/2+20);}
+function swatchTop(){return custTop()+62;}
+function hullCX(){return Math.round(custBlockCX()-SW_GAP/2-SW_SPAN/2);}
+function flameCX(){return Math.round(custBlockCX()+SW_GAP/2+SW_SPAN/2);}
+function custBackRect(){return {x:custBlockCX()-106,y:H-56,w:212,h:26};}
+/* the swatch under the pointer, as a theme index, or -1 */
+function custHover(){
+  if(!hasMouse()||!(state===SETTINGS&&setPage===1))return {h:-1,f:-1};
+  var sl=shipList(),i,o={h:-1,f:-1};
+  for(i=0;i<sl.length;i++)if(inRect(swatchRect(i),hovX,hovY))o.h=sl[i];
+  for(i=0;i<FLAME_THEMES.length;i++)if(inRect(flameRect(i),hovX,hovY))o.f=i;
+  return o;
+}
+/* the big ship for any hull and flame, built once each and kept */
+var CUST_SPR={};
+function custSprite(h,f){
+  var key=h+'/'+f+'/'+CUST_K;
+  if(!CUST_SPR[key]){
+    var o={},k,fl=FLAME_THEMES[f]||FLAME_THEMES[0];
+    for(k in SHIP_THEMES[h])o[k]=SHIP_THEMES[h][k];
+    o.E=fl.O;o.F=fl.Y;
+    CUST_SPR[key]=scaleK(mk(SHIP,o),CUST_K);
+  }
+  return CUST_SPR[key];
+}
+/* where the big ship sits on this page, in the same shape launchShipRect
+   gives, so the zoom can run between it and the menu's */
+function custShipRect(){
+  var sz=SHIP[0].length*CUST_K;
+  return {x:custShipCX()-Math.round(sz/2),y:Math.round(H/2-sz/2)-34,w:sz,h:sz,k:CUST_K};
+}
+function custLook(){var hv=custHover();return {h:hv.h>=0?hv.h:shipTheme,f:hv.f>=0?hv.f:flameTheme};}
+function drawCustShip(){
+  var L=custLook(),spr=custSprite(L.h,L.f),r=custShipRect(),fl=FLAME_THEMES[L.f]||FLAME_THEMES[0];
+  /* the menu's flickering jet, in the flame being shown */
+  var o1=FLAME_OR,o2=FLAME_YE;FLAME_OR=fl.O;FLAME_YE=fl.Y;
+  drawThrust(r.x,r.y+r.h-CUST_K,CUST_K,Math.random());
+  FLAME_OR=o1;FLAME_YE=o2;
+  ctx.drawImage(spr,r.x,r.y);
+}
+/* ---- V3.14: the zoom ----
+   Opening the page from the menu, the ship flies closer (0.4 seconds): from the menu's 9x
+   to this page's 11x, up to its spot here, on the same ease the launch uses.
+   The menu fades off over the first 40% and this page's furniture comes in
+   over the last 60%. BACK runs it the other way. The background is the
+   menu's, undimmed, on both sides. The crossfade every other screen change
+   gets is skipped - the zoom IS the transition, and a crossfade would leave
+   a copy of the 9x ship hanging over the moving one. */
+var CZ_DUR=0.4,czT=0,czDir=0;     /* V3.16: 0.6, then 0.5, now 0.4 */
+function czStart(d){czDir=d;czT=CZ_DUR;}
+function czP(){return czT>0?1-czT/CZ_DUR:1;}
+function czRect(p){
+  var a=menuShipRect(),b=custShipRect(),e=easeIO(p),f,t;
+  if(czDir<0){t=a;a=b;b=t;}
+  var sz=Math.round(a.w+(b.w-a.w)*e),
+      cx=a.x+a.w/2+(b.x+b.w/2-a.x-a.w/2)*e,cy=a.y+a.h/2+(b.y+b.h/2-a.y-a.h/2)*e;
+  return {x:Math.round(cx-sz/2),y:Math.round(cy-sz/2),w:sz,h:sz,k:sz/SHIP[0].length};
+}
+function drawZoomShip(p){
+  var r=czRect(p);
+  /* the engine opens up while it moves, as the launch's does */
+  drawThrust(r.x,r.y+r.h-r.k,r.k,Math.min(1,Math.random()+0.6*Math.sin(Math.PI*p)));
+  ctx.drawImage(SHIP_1X,r.x,r.y,r.w,r.h);
+}
+function drawCustTapLine(al){
+  if(al<=0)return;
+  var sp=shipPanel();ctx.globalAlpha=al;
+  txt('TAP TO CUSTOMISE',sp.x+Math.round(sp.w/2),sp.y+sp.h-16,'#2e3f58',true);
+  ctx.globalAlpha=1;
+}
+/* everything on the page but the ship, at an alpha */
+function drawCustFurniture(al,labAl){
+  if(al<=0)return;
+  ctx.globalAlpha=labAl===undefined?al:labAl;
+  var bcx=custBlockCX(),ct=custTop(),i,r;
+  /* what it is wearing, in its own colours, under it */
+  var L=custLook(),R=custShipRect(),th=SHIP_THEMES[L.h],fl=FLAME_THEMES[L.f]||FLAME_THEMES[0],
+      ly=R.y+R.h+CUST_K*4+8;   /* the longest flame ends 4 rows down */
+  txt(th.k+' HULL',custShipCX(),ly,th.A,true);
+  txt(fl.k+' FLAME',custShipCX(),ly+11,fl.O,true);
+  ctx.globalAlpha=al;
+  txtBig('SPACESHIP',bcx,ct,'#ffe066',2);
+  txt(hasMouse()?'POINT AT ONE TO TRY IT ON, CLICK TO KEEP IT':'TAP ONE AND YOUR SHIP WEARS IT',bcx,ct+20,'#3f6490',true);
+  var sl=shipList(),swTop=swatchTop();
+  txt('HULL',hullCX(),swTop-18,'#7fb4e8',true);
+  for(i=0;i<sl.length;i++){
+    r=swatchRect(i);var th2=SHIP_THEMES[sl[i]],sel=(sl[i]===shipTheme);
+    panel(r,sel?'#ffe066':th2.B,sel?'#16233c':'#0a0f1c');
+    var ix=Math.round(r.x+r.w/2-7),fl2=FLAME_THEMES[flameTheme];
+    ctx.drawImage(th2.icon,ix,r.y+5);
+    /* the engine in the flame you have picked, as your own ship has it */
+    ctx.fillStyle=fl2.O;ctx.fillRect(ix+6,r.y+5+14,1,1);ctx.fillRect(ix+8,r.y+5+14,1,1);
+    ctx.fillStyle=fl2.Y;ctx.fillRect(ix+7,r.y+5+14,1,1);
+    txt(th2.k,r.x+r.w/2,r.y+26,sel?'#ffe066':'#7fb4e8',true);
+  }
+  /* The engine's colour, in its own column. Each square shows a flame in
+     all four of its colours - the body, the core, the white-hot heart and
+     the tail it grows at speed - so the whole range can be judged here. */
+  txt('FLAME',flameCX(),swTop-18,'#7fb4e8',true);
+  for(i=0;i<FLAME_THEMES.length;i++){
+    r=flameRect(i);var ft=FLAME_THEMES[i],fsel=(i===flameTheme);
+    panel(r,fsel?'#ffe066':ft.O,fsel?'#16233c':'#0a0f1c');
+    drawFlameIcon(ft,Math.round(r.x+r.w/2),r.y+4,2);
+    txt(ft.k,r.x+r.w/2,r.y+26,fsel?'#ffe066':'#7fb4e8',true);
+  }
+  r=custBackRect();panel(r,'#3f6490');
+  drawIcon(IC_BACK,r.x+12,r.y+Math.round((r.h-9)/2),'#3f6490');
+  txt('BACK',bcx+8,r.y+10,'#9fd8ff',true);
+  ctx.globalAlpha=1;
+}
 function swatchRect(i){return swatchGrid(i,shipList().length,hullCX(),swatchTop());}
 function flameRect(i){return swatchGrid(i,FLAME_THEMES.length,flameCX(),swatchTop());}
 /* Closing settings has to go back where it came from. Returning to PLAY from
@@ -2947,6 +3251,7 @@ function openSettings(){
   setPage=0;setBack=(state===LEVELUP)?LEVELUP:PLAY;state=SETTINGS;MUS.stop();
 }
 function closeSettings(){
+  if(state===SETTINGS&&setPage===1&&setBack===MENU)czStart(-1);
   state=setBack;
   if(setBack===PLAY||setBack===LEVELUP)MUS.start();
   /* Coming back to the cards, re-arm the tap lock: the touch that closed
@@ -3027,7 +3332,7 @@ function setParent(p){
   return 0;
 }
 function grRows(){
-  var r=[['FRAME RATE',fpsLabel()]];
+  var r=[['FRAME RATE',fpsLabel()],['SHOW FPS',showFps?'ON':'OFF']];
   if(fsApi())r.push(['FULL SCREEN',fsMsgT>0?'BLOCKED':(fsOn()?'ON':'OFF')]);
   return r;
 }
@@ -3038,13 +3343,15 @@ function grRect(i){
 function grActivate(i){
   var rows=grRows();if(i<0||i>=rows.length)return;
   if(rows[i][0]==='FRAME RATE'){fpsCycle();sfx.pick();}
+  else if(rows[i][0]==='SHOW FPS'){showFps=!showFps;sfx.pick();
+    try{localStorage.setItem('vv_showfps',showFps?'1':'0');}catch(e){}}
   else if(rows[i][0]==='FULL SCREEN')toggleFS();
 }
 /* setPage 4: your account. V2.238: signing in replaced the name and the
    recovery code. */
 function pfRows(){
   if(!acct)return [['SIGN IN',''],['CREATE ACCOUNT','']];
-  var r=[['SIGNED IN AS',acct.name],['CHANGE PASSWORD',''],['SIGN OUT','']];
+  var r=[['SIGNED IN AS',acct.name],['CHANGE NAME',''],['CHANGE PASSWORD',''],['SIGN OUT','']];
   if(acct.admin)r.push(['RESET A PASSWORD','']);
   return r;
 }
@@ -3063,6 +3370,7 @@ function pfActivate(i){
   if(lab==='SIGN IN')acOpen('signin',false);
   else if(lab==='CREATE ACCOUNT')acOpen('create',false);
   else if(lab==='CHANGE PASSWORD')acOpen('chpass',false);
+  else if(lab==='CHANGE NAME')acOpen('rename',false);
   else if(lab==='RESET A PASSWORD')acOpen('reset',false);
   else if(lab==='SIGN OUT')signOut(true);
 }
@@ -3574,7 +3882,7 @@ function stepUp(n){
   wi=n;curw=waveDef(wi);
   conc=openConc(curw.conc);gap=curw.gap*OPEN_GAP;
   mplan=meteorPlan(wi);
-  MUS.bpm=Math.min(146,108+wi*0.8);
+  MUS.bpm=musBpm(wi);
   MUS.stage=musStage(wi);
   topUpQueue();
 }
@@ -3593,7 +3901,7 @@ function startWave(n){
   stepT=STEP_SECS;colony=0;colonyArm();
 
   mplan=meteorPlan(wi);mT=mplan?2.2:0;
-  MUS.bpm=Math.min(146,108+wi*0.8);      /* 108 at wave 1, 146 by wave 48 */
+  MUS.bpm=musBpm(wi);
   MUS.stage=musStage(wi);
   /* No wave banner: the run is measured in time survived, not waves cleared,
      so announcing a number nothing else on screen shows would be announcing
@@ -3860,7 +4168,7 @@ function salvValue(u){
 function salvageGrant(u){
   var v=salvValue(u);
   ups.push({s:'SALVAGED '+u.name+' ',p:'+'+v+upUnit(u.id),col:upColour(u.id),
-            r:-1,life:UP_LIFE,max:UP_LIFE});
+            r:-1,salv:u.name,life:UP_LIFE,max:UP_LIFE});
   if(ups.length>10)ups.shift();
   if(u.id==='field'){upField=(upField>0?upField:1)+v/100;sh=shMax();return;}
   if(u.id==='frame'){upFrame=(upFrame>0?upFrame:1)+v/100;return;}
@@ -3892,7 +4200,7 @@ function applySalvage(i,force){
    All of it lasts the run and no longer. */
 var FRAG={scout:1,drone:2,brute:4,mite:1,splitter:3,bulwark:4,diver:3,
           carapace:4,knitter:3,phantom:3,colossus:8};
-var FRAG_BOSS=25,SHARD_FIRST=100,SHARD_GROW=1.10;
+var SHARD_FIRST=100,SHARD_GROW=1.10;
 var FRAG_COL='#f2f9ff',FRAG_DK='#a9d8ff',FRAG_HI='#ffffff',FRAG_GL='#ffe066',FRAG_GLOW='#4fa3ff';
 var frags=0,fragsTot=0,shardNeed=SHARD_FIRST,shardsGot=0,shardQ=0,fragBump=0,
     bossItemQ=0,shardBoss=false,bossItems=0,bossRewDelay=0,bossNmQ=[],bossRewNm='';   /* V2.222: an item for every boss */
@@ -4694,8 +5002,17 @@ function updateBossAtk(dt){
   for(i=bshots.length-1;i>=0;i--){b=bshots[i];
     if(b.home){var want=Math.atan2(ship.y-b.y,ship.x-b.x),cur=Math.atan2(b.vy,b.vx),d=angDiff(want,cur),st=b.home*dt;
       cur+=Math.abs(d)<=st?d:(d>0?st:-st);b.vx=Math.cos(cur)*b.spd;b.vy=Math.sin(cur)*b.spd;}
+    var ox=b.x,oy=b.y;
     b.x+=b.vx*dt;b.y+=b.vy*dt;b.life-=dt;
     if(b.life<=0||Math.abs(b.x-ship.x)>viewR()+260||Math.abs(b.y-ship.y)>viewR()+260){bshots.splice(i,1);continue;}
+    /* V2.241: debris stops a boss's shots the way it stops yours - cover is
+       cover. Walked in four-pixel steps like your rounds, so a fast shot
+       cannot hop a thin rock between frames, and widened by half the shot's
+       size so a big orb stops at the face rather than sinking into it. */
+    var sp=Math.hypot(b.x-ox,b.y-oy),sn=Math.max(1,Math.ceil(sp/4)),sk,hx=0,hy=0,hitD=false;
+    for(sk=1;sk<=sn;sk++){hx=ox+(b.x-ox)*sk/sn;hy=oy+(b.y-oy)*sk/sn;
+      if(solidAtR(hx,hy,b.r*0.5)){hitD=true;break;}}
+    if(hitD){burst(hx,hy,6,b.col,0.9);burst(hx,hy,3,'#6f6a8e',0.6);bshots.splice(i,1);continue;}
     if(respawnT<=0&&invT<=0&&!surgeInv()&&state===PLAY&&Math.hypot(b.x-ship.x,b.y-ship.y)<b.r+HITW){
       burst(b.x,b.y,10,b.col,1.3);takeHit(b.src,false,b.dmg);bshots.splice(i,1);}
   }
@@ -4927,6 +5244,29 @@ function itemMaxed(it){return !!(it.max&&(itemN[it.id]||0)>=it.max)||
    You keep the copies you already have. Three per run, and it asks first,
    because it cannot be undone. */
 var BANISH_MAX=3,banished={},banishLeft=BANISH_MAX,banishAsk=false;
+/* V3.7: an item can still be offered after a copy stops helping - the pool
+   only drops items with a hard limit (itemMaxed). Rather than quietly pull
+   these too, the card says so in red, and BANISH is right under it.
+   ITEM_CEIL is the copy past which one does nothing, from each item's own
+   formula: BLACK HOLE's gap bottoms out at 5s on the 4th, ATTRACTION
+   DEVICE's at 2s on the 5th, METEOR SHOWER's at 6s on the 6th, FROST's at
+   2s on the 7th; SCAVENGER, FRAGMENTATION and LUCKY SPLIT reach certain on
+   the 10th, OVERSURGE's cooldown reaches nothing on the 10th; the last
+   three only get there after a hundred copies but are listed so the rule
+   holds everywhere. The stat items are useless once their stat is capped,
+   however it got there - cards, mods or copies. */
+var ITEM_CEIL={blackhole:4,attract:5,meteor:6,frost:7,scav:10,fragx:10,lucky:10,oversurge:10,overload:100,boom:100,torment:100,exec:96};
+function itemUseless(it){
+  if(!it)return false;
+  var n=itemN[it.id]||0;
+  if(ITEM_CEIL[it.id]&&n>=ITEM_CEIL[it.id])return true;
+  if(it.id==='booster')return upThrust>=PCT_FULL;
+  if(it.id==='laser')return upCrit>=PCT_FULL;
+  if(it.id==='acoil')return upPick>=PCT_FULL;
+  if(it.id==='clover')return upLuck>=LUCK_FULL;
+  return false;
+}
+var shardDead=false;      /* the item on the card arrived with nothing left to add */
 function itemBanished(it){return !!banished[it.id];}
 /* out of the pool: at its limit, or banished */
 function itemOut(it){return itemMaxed(it)||itemBanished(it);}
@@ -4957,7 +5297,10 @@ function itemsReset(){
 /* paid on the kill. Kept as a fraction so the FRAGMENTOR's 15% is never
    rounded away on a one-fragment scout; the counter shows whole ones. */
 function gainFrags(t){
-  var v=(t.boss?FRAG_BOSS:(FRAG[t.key]||1))*fragMult()*rushMul()*fragSurgeMul();
+  /* V3.11: a boss pays no fragments at all - its reward is the BOSS REWARD
+     chest and nothing else. It used to pay FRAG_BOSS (25) on top. */
+  if(t.boss)return;
+  var v=(FRAG[t.key]||1)*fragMult()*rushMul()*fragSurgeMul();
   /* FRAGMENTATION: a whole extra one, sometimes */
   if((itemN.fragx||0)>0&&Math.random()<Math.min(1,0.10*itemN.fragx)){v+=1;fragxN++;}
   frags+=v;fragsTot+=v;fragBump=0.18;
@@ -4997,7 +5340,7 @@ function openShard(){
   /* a boss's item goes first if one is waiting */
   if(bossItemQ>0&&!shardBonus){
     var bi=bossPick();bossItemQ--;
-    if(bi){shardBoss=true;shardLucky=false;shardItem=bi;shardR=bi.r;bossItems++;gainItem(bi);
+    if(bi){shardBoss=true;shardLucky=false;shardItem=bi;shardR=bi.r;bossItems++;shardDead=itemUseless(bi);gainItem(bi);
       bossRewNm=bossNmQ.shift()||'BOSS';
       state=SHARD;shardT=0;sfx.bossReward(shardR);if(stick)stick.on=false;return;}
   }
@@ -5013,6 +5356,7 @@ function openShard(){
   shardItem=shardForceId?itemById(shardForceId):pool[Math.floor(Math.random()*pool.length)];
   if(shardForceId)shardR=shardItem.r;
   shardForceId=null;
+  shardDead=itemUseless(shardItem);
   gainItem(shardItem);
   if(!shardLucky&&(itemN.lucky||0)>0&&Math.random()<0.10*itemN.lucky){shardQ++;shardBonus=true;}
   /* the bonus one skips the fragments flying in - there were none spent on it */
@@ -5021,7 +5365,7 @@ function openShard(){
 }
 function closeShard(){
   if(state!==SHARD)return;
-  shardItem=null;banishAsk=false;
+  shardItem=null;banishAsk=false;shardDead=false;
   invT=Math.max(invT,LVL_INVULN);lvlInvT=LVL_INVULN;
   state=PLAY;sfx.pick();
   if(shardQ>0||bossItemQ>0)return;     /* the next one opens on the next frame */
@@ -5323,7 +5667,11 @@ function drawBanishBtn(){
   else if(canBanish()){
     panel(r,'#a83232','#140a0e');
     txt('BANISH  -  '+banishLeft+' LEFT',cx,r.y+Math.round((r.h-FH)/2),'#ff9a9a',true);
-  }else if(banishLeft<=0&&!itemOut(it))txt('NO BANISHES LEFT THIS RUN',cx,r.y+6,'#55708f',true);
+    if(shardDead)txt('ITEM IS ALREADY AT MAX EFFECTIVENESS, BANISH NECESSARY',cx,r.y+r.h+6,'#ff4a4a',true);
+  }else if(banishLeft<=0&&!itemOut(it)){
+    txt('NO BANISHES LEFT THIS RUN',cx,r.y+6,'#55708f',true);
+    if(shardDead)txt('ITEM IS ALREADY AT MAX EFFECTIVENESS',cx,r.y+r.h+6,'#ff4a4a',true);
+  }
   ctx.globalAlpha=1;
 }
 function drawBanishAsk(){
@@ -7035,12 +7383,30 @@ function drawUpPops(){
      when that was the same thing - so on an eight-kilometre map they only
      ever showed by luck, near the middle. No glow any more: the name in its
      stat's colour and the percentage in the rarity's colour say it all. */
-  var sx=shipPX()+camOX(),sy=shipPY()+camOY();
+  /* V3.11: a salvaged part's line sits on a small steel plate, the same
+     metal as the salvage cards: SALVAGED in light steel, the part's name in
+     its stat's colour as on its card, the amount in the cards' white. A
+     plated line takes 14 rows rather than 9 so the plates never touch. */
+  var sx=shipPX()+camOX(),sy=shipPY()+camOY(),y=sy-28,ph=0,S=SALV_STEEL;
   for(var i=0;i<ups.length;i++){
-    var u=ups[ups.length-1-i],y=sy-28-i*9,
-        w=txtW(u.s+(u.p||'')),x=Math.round(Math.max(4,Math.min(W-4-w,sx-w/2)));
+    var u=ups[ups.length-1-i],uh=u.salv?14:9;
+    if(i>0)y-=Math.max(uh,ph);ph=uh;
+    var w=txtW(u.s+(u.p||'')),pad=u.salv?7:0,
+        x=Math.round(Math.max(4+pad,Math.min(W-4-pad-w,sx-w/2)));
     if(y<HUD_H+4)break;
     ctx.globalAlpha=Math.max(0,Math.min(1,u.life/0.45));
+    if(u.salv){
+      var px=x-7,py=y-3,pw=w+13,pq=12;
+      ctx.fillStyle=S.dk;ctx.fillRect(px,py,pw,pq);                 /* the edge */
+      ctx.fillStyle=S.body;ctx.fillRect(px+1,py+1,pw-2,pq-2);       /* the plate */
+      ctx.fillStyle=S.lt;ctx.fillRect(px+1,py+1,pw-2,1);            /* lit top edge */
+      ctx.fillStyle=S.pit;ctx.fillRect(px+1,py+pq-2,pw-2,1);        /* shadowed bottom */
+      ctx.fillStyle=S.hi;ctx.fillRect(px+3,py+6,1,1);ctx.fillRect(px+pw-4,py+6,1,1);   /* a rivet each end */
+      txt('SALVAGED ',x,y,S.hi);
+      txt(u.salv+' ',x+txtW('SALVAGED '),y,u.col);
+      txt(u.p,x+txtW(u.s),y,S.txt);
+      continue;
+    }
     txt(u.s,x,y,u.col);
     if(u.p)txt(u.p,x+txtW(u.s),y,u.pc?u.pc:(u.r===-1?SALV_STEEL.txt:(RARITY[u.r]?RARITY[u.r].col:u.col)));
   }
@@ -7151,12 +7517,6 @@ function saveAcct(){
   try{if(acct)localStorage.setItem('vv_acct',JSON.stringify(acct));
       else localStorage.removeItem('vv_acct');}catch(e){}
 }
-/* An old recovery code still saved on this device. It is sent along when its
-   player signs in so the account picks up the personal hull it unlocked. */
-function legacyCode(){
-  var c='';try{c=localStorage.getItem('vr_pid')||'';}catch(e){}
-  return /^[a-z0-9]{6,32}$/.test(c)?c:'';
-}
 /* Names: what the pixel font can draw. Spaces are allowed in the middle - the
    server closes up runs of them - so this only trims on the way out. */
 function cleanName(v){
@@ -7217,7 +7577,7 @@ function acctLost(){if(acct)signOut(false);}
 function acctCheck(){
   if(!acct)return;
   var tk=acct.token;
-  acctCall({op:'me',token:tk,legacy:legacyCode()},function(d){
+  acctCall({op:'me',token:tk},function(d){
     if(!acct||acct.token!==tk)return;
     if(d&&d.ok&&d.me)setAcct(tk,d.me);
     else if(d&&d.error==='signed out')acctLost();
@@ -7613,7 +7973,10 @@ function nameOkRect(){var c=nameCard(),l=nameLaterRect();
    and the score. Names run to 14 characters and the longest possible figures
    are nowhere near the right edge, so nothing is ever clipped. */
 function drawLbRow(r,row,rank,me){
-  if(me){ctx.fillStyle='rgba(143,233,255,0.10)';ctx.fillRect(r.x,r.y,r.w,r.h);}
+  /* V3.6: no shaded band behind your own row any more - the boards are see-
+     through, text over open space. Your row is marked by a slim bar down
+     its left edge instead, and your name in white. */
+  if(me){ctx.fillStyle='#8fe9ff';ctx.fillRect(r.x,r.y+3,2,r.h-6);}
   var y1=r.y+4,y2=r.y+15;
   txt(rank,r.x+3,y1,rank<=3?'#ffd34d':'#5f6a7a');
   drawShipMark(r.x+18,r.y+Math.round((r.h-SHIP.length)/2),row.ship);
@@ -7665,8 +8028,15 @@ function drawShipBlock(){
   ctx.drawImage(MENU_SHIP,sx,sy);
   txt('TAP TO CUSTOMISE',cx,p.y+p.h-16,'#2e3f58',true);
 }
+/* V3.6: the board on the menu is see-through - just its gold outline, with
+   the stars going on behind the text. */
+function frameOnly(r,col){
+  ctx.fillStyle=col;
+  ctx.fillRect(r.x,r.y,r.w,1);ctx.fillRect(r.x,r.y+r.h-1,r.w,1);
+  ctx.fillRect(r.x,r.y,1,r.h);ctx.fillRect(r.x+r.w-1,r.y,1,r.h);
+}
 function drawBoardBlock(){
-  var p=lbPanel();panel(p,C_GOLD);
+  var p=lbPanel();frameOnly(p,C_GOLD);
   txtBig('LEADERBOARD',LB_X+Math.round(LB_W/2),LB_TOP+23,C_GOLD,2);
   if(!LB.rows.length){
     /* Centred on its own panel, not on the canvas. While the board sat in the
@@ -7717,8 +8087,9 @@ function drawBoardBlock(){
    full button size on a 360-tall canvas, so nothing else had to shrink. */
 /* AI RUN and TUTORIAL moved into SETTINGS > GAMEPLAY to make room, and THE
    OPPOSITION - the index of everything you have met - took a place here. */
-var MENU_ITEMS=[['ENTER THE VOID','#c86bff'],['THE OPPOSITION','#ff8a2b'],
-                ['UNLOCKS','#5cff5c'],['SETTINGS','#ff6b6b']];
+/* V3.10: THE OPPOSITION became OPPOSITION INDEX and moved under UNLOCKS */
+var MENU_ITEMS=[['ENTER THE VOID','#c86bff'],['UNLOCKS','#5cff5c'],
+                ['OPPOSITION INDEX','#ff8a2b'],['SETTINGS','#ff6b6b']];
 /* The hull button is the one row whose frame and whose contents are coloured
    separately: the frame AND the label keep the purple that settings used to
    wear, and the hull you chose shows only in the ship sprite itself. Settings
@@ -7756,7 +8127,8 @@ function enterInsanity(){
 }
 function toMenu(){
   itemsOpen=false;autoLevelOff();
-  state=MENU;setPage=0;pickBuf='';running=false;confirmAct='';MUS.stop();
+  state=MENU;setPage=0;pickBuf='';running=false;confirmAct='';
+  if(MUS.mode!=='menu')MUS.stop();    /* the menu's own track carries on between its screens */
   autoPlay=false;pickBot=false;
   lbLoad(BOARD_ERA);                /* the menu is always the live board */
   aliens=[];bullets=[];rocks=[];parts=[];shocks=[];dnums=[];ups=[];gems=[];
@@ -7784,8 +8156,8 @@ function menuPick(i){
      is still in place and still tested; only the way in was taken off the
      menu. Putting it back is this line and one entry in MENU_ITEMS. */
   else if(lab==='TUTORIAL'){tutStart();}
-  else if(lab==='THE OPPOSITION'){state=OPP;oppTab=0;oppSel=-1;}
-  else if(lab==='UNLOCKS'){state=UNLK;unlkTab=0;unlkSel=-1;}
+  else if(lab==='OPPOSITION INDEX'){state=OPP;oppTab=0;oppSel=-1;}
+  else if(lab==='UNLOCKS'){state=UNLK;unlkTab=-1;unlkSel=-1;unlkFoc=-1;}
   else{state=SETTINGS;setPage=0;setBack=MENU;}
 }
 
@@ -7899,12 +8271,12 @@ function closeNamePrompt(save){
    manager can fill them) while the canvas draws everything in the game's
    font. */
 var acMode='',acA='',acB='',acMsg='',acBusy=false,acDone=false,acLines=[],acTemp='',acFirst=false;
-function acHasB(){return acMode!=='reset';}
+function acHasB(){return acMode!=='reset'&&acMode!=='rename';}
 function acSwitchable(){return acMode==='signin'||acMode==='create';}
 function acAisPass(){return acMode==='chpass';}
 /* High on the screen: on a phone the keyboard takes the bottom half. */
 function acCard(){
-  var h=acDone?(acMode==='reset'?118:104):(acMode==='reset'?104:(acSwitchable()?146:128));
+  var h=acDone?(acMode==='reset'?118:104):(!acHasB()?104:(acSwitchable()?146:128));
   return {x:UI_X+20,y:Math.max(6,Math.round(H*0.06)),w:UI_W-40,h:h};
 }
 function acFieldA(){var c=acCard();return {x:c.x+14,y:c.y+33,w:c.w-28,h:20};}
@@ -7918,24 +8290,27 @@ function acOkRect(){var c=acCard(),l=acCancelRect();
   if(acDone)return {x:c.x+14,y:acBtnY(),w:c.w-28,h:22};
   return {x:l.x+l.w+10,y:l.y,w:c.w-28-l.w-10,h:22};}
 function acSwitchRect(){var c=acCard();return {x:c.x+14,y:c.y+125,w:c.w-28,h:15};}
-function acTitle(){return {signin:'SIGN IN',create:'CREATE ACCOUNT',chpass:'CHANGE PASSWORD',reset:'RESET A PASSWORD'}[acMode]||'';}
+function acTitle(){return {signin:'SIGN IN',create:'CREATE ACCOUNT',chpass:'CHANGE PASSWORD',reset:'RESET A PASSWORD',rename:'CHANGE NAME'}[acMode]||'';}
 function acSub(){
   if(acMode==='signin')return 'PUT YOUR RUNS ON THE LEADERBOARD';
   if(acMode==='create')return 'YOUR NAME IS WHAT THE BOARD SHOWS';
   if(acMode==='chpass')return acct?acct.name:'';
+  if(acMode==='rename')return 'CURRENTLY '+(acct?acct.name:'');
   return 'FOR A PLAYER WHO FORGOT THEIRS';
 }
 function acPlaceholder(b){
   if(acMode==='chpass')return b?'NEW PASSWORD':'CURRENT PASSWORD';
+  if(acMode==='rename')return 'NEW NAME';
   return b?'PASSWORD':'NAME';
 }
-function acOkLabel(){return {signin:'SIGN IN',create:'CREATE',chpass:'CHANGE',reset:'RESET'}[acMode]||'OK';}
+function acOkLabel(){return {signin:'SIGN IN',create:'CREATE',chpass:'CHANGE',reset:'RESET',rename:'CHANGE'}[acMode]||'OK';}
 function acReady(){
   if(acBusy||acDone)return false;
   if(acMode==='signin')return cleanName(acA).length>=2&&acB.length>0;
   if(acMode==='create')return acNameOk(acA)&&acB.length>=AC_PASS_MIN;
   if(acMode==='chpass')return acA.length>0&&acB.length>=AC_PASS_MIN;
   if(acMode==='reset')return cleanName(acA).length>=2;
+  if(acMode==='rename')return acNameOk(acA)&&!!acct&&cleanName(acA)!==acct.name;
   return false;
 }
 /* the grey line under the fields when there is nothing else to say */
@@ -7943,6 +8318,7 @@ function acHint(){
   if((acMode==='create'||acMode==='chpass')&&acB.length>0&&acB.length<AC_PASS_MIN)return 'PASSWORD NEEDS 6+ CHARACTERS';
   if(acMode==='create'&&acA&&!acNameOk(acA))return 'NAME NEEDS 2+ LETTERS OR NUMBERS';
   if(acMode==='create')return "DON'T REUSE ANOTHER PASSWORD";
+  if(acMode==='rename'&&acA&&!acNameOk(acA))return 'NAME NEEDS 2+ LETTERS OR NUMBERS';
   return '';
 }
 function acOpen(mode,first){
@@ -7952,7 +8328,7 @@ function acOpen(mode,first){
     acIn1.setAttribute('type',acAisPass()?'password':'text');
     acIn1.setAttribute('maxlength',acAisPass()?'64':'14');
     acIn1.setAttribute('autocapitalize',acAisPass()?'off':'characters');
-    acIn1.setAttribute('autocomplete',acAisPass()?'current-password':(acMode==='reset'?'off':'username'));
+    acIn1.setAttribute('autocomplete',acAisPass()?'current-password':(acMode==='reset'||acMode==='rename'?'off':'username'));
     acIn1.style.display='block';}
   if(acIn2){acIn2.value='';
     acIn2.setAttribute('autocomplete',acMode==='signin'?'current-password':'new-password');
@@ -8011,9 +8387,10 @@ function acSubmit(){
   var mode=acMode,body;
   acBusy=true;
   acMsg=(mode==='signin')?'SIGNING IN...':(mode==='create'?'MAKING YOUR ACCOUNT...':'ONE MOMENT...');
-  if(mode==='signin')body={op:'login',name:cleanName(acA),pass:acB,legacy:legacyCode()};
-  else if(mode==='create')body={op:'register',name:cleanName(acA),pass:acB,legacy:legacyCode()};
+  if(mode==='signin')body={op:'login',name:cleanName(acA),pass:acB};
+  else if(mode==='create')body={op:'register',name:cleanName(acA),pass:acB};
   else if(mode==='chpass')body={op:'password',token:acct?acct.token:'',old:acA,pass:acB};
+  else if(mode==='rename')body={op:'rename',token:acct?acct.token:'',name:cleanName(acA)};
   else body={op:'reset',token:acct?acct.token:'',name:cleanName(acA)};
   acctCall(body,function(d){
     if(acMode!==mode||!acBusy)return;     /* closed while it was in flight */
@@ -8024,6 +8401,7 @@ function acSubmit(){
         acDoneWith(['SIGNED IN AS '+acct.name].concat(acct.hull?[acct.hull+' HULL UNLOCKED']:[]));
         lbLoad();
       }else if(mode==='chpass')acDoneWith(['PASSWORD CHANGED','ANY OTHER DEVICE IS SIGNED OUT']);
+      else if(mode==='rename'){setAcct(acct.token,d.me||{});acDoneWith(['YOU ARE NOW '+acct.name,'SIGN IN WITH THE NEW NAME']);lbLoad();}
       else{acTemp=String(d.temp||'');acDoneWith(['GIVE THIS TO '+String(d.name||''),'THEY CHANGE IT IN PROFILE']);}
       sfx.open();
       return;
@@ -8247,11 +8625,14 @@ window.addEventListener('keydown',function(e){
     return;
   }
   if(state===SETTINGS){
-    if(k==='p'||k==='escape'){sfx.back();if(setPage)setPage=setParent(setPage);else closeSettings();return;}
+    if(k==='p'||k==='escape'){sfx.back();
+      /* the customise page came from the menu's ship, so it goes back there */
+      if(setPage===1&&fromMenu())closeSettings();
+      else if(setPage)setPage=setParent(setPage);else closeSettings();return;}
     if(k>='1'&&k<='9'){
       var n=+k-1;
       if(setPage===1){var slk=shipList();if(n<slk.length){setShipTheme(slk[n]);sfx.pick();}}
-      else if(setPage===2){if(n<SND_N)chanToggleHit(n);}
+      else if(setPage===2){if(n<SND_N)chanToggleHit(SND_CH[n]);}
       else if(setPage===5){stActivate(n);}
       else if(setPage===6){if(n===0)chanToggleHit(3);else grActivate(n-1);}
       else if(setPage===4){if(n<pfRows().length)pfActivate(n);}
@@ -8264,9 +8645,18 @@ window.addEventListener('keydown',function(e){
   if(state===INFO){ac();sfx.back();state=infoBack;return;}
   if(state===UNLK){
     ac();
+    if(unlkTab<0){
+      if(k==='escape'||k==='backspace'){sfx.back();state=MENU;return;}
+      if(k>='1'&&k<='3'){unlkOpen(+k-1);return;}
+      if(k==='arrowright'||k==='tab'){sfx.pick();unlkFoc=(unlkFoc+1)%3;return;}
+      if(k==='arrowleft'){sfx.pick();unlkFoc=unlkFoc<0?2:(unlkFoc+2)%3;return;}
+      if((k==='enter'||k===' ')&&unlkFoc>=0){unlkOpen(unlkFoc);return;}
+      return;
+    }
     if(k==='escape'||k==='backspace'){
       if(unlkSel>=0){sfx.back();unlkSel=-1;return;}
-      sfx.back();state=MENU;return;}
+      sfx.back();unlkFoc=unlkTab;unlkTab=-1;return;}
+    if(k>='1'&&k<='3'){if(unlkTab!==+k-1){sfx.pick();unlkTab=+k-1;unlkSel=-1;}return;}
     if(k==='arrowright'||k==='tab'){sfx.pick();unlkTab=(unlkTab+1)%3;unlkSel=-1;}
     if(k==='arrowleft'){sfx.pick();unlkTab=(unlkTab+2)%3;unlkSel=-1;}
     return;
@@ -8624,7 +9014,7 @@ function down(e){
         if(inRect(swatchRect(i),mx,my)){setShipTheme(slt[i]);sfx.pick();return;}
       for(i=0;i<FLAME_THEMES.length;i++)
         if(inRect(flameRect(i),mx,my)){setFlameTheme(i);sfx.pick();return;}
-      if(inRect(backRect(),mx,my)){pressed(backRect());sfx.back();if(fromMenu())closeSettings();else setPage=0;}
+      if(inRect(custBackRect(),mx,my)){pressed(custBackRect());sfx.back();if(fromMenu())closeSettings();else setPage=0;}
       return;
     }
     if(setPage===5){
@@ -8662,7 +9052,7 @@ function down(e){
       return;
     }
     if(setPage===2){
-      for(i=0;i<SND_N;i++){
+      for(var sc=0;sc<SND_N;sc++){i=SND_CH[sc];
         if(inRect(chanToggle(i),mx,my)){chanToggleHit(i);return;}
         if(inRect(chanGrab(i),mx,my)){dragChan=i;chanSet(i,mx);return;}
       }
@@ -8690,8 +9080,13 @@ function down(e){
   }
   if(state===INFO){sfx.pick();state=infoBack;return;}
   if(state===UNLK){
+    if(unlkTab<0){
+      for(i=0;i<3;i++)if(inRect(unlkCardRect(i),mx,my)){pressed(unlkCardRect(i));unlkOpen(i);return;}
+      if(inRect(unlkBackRect(),mx,my)){pressed(unlkBackRect());sfx.back();state=MENU;return;}
+      return;
+    }
     for(i=0;i<3;i++)if(inRect(unlkTab3Rect(i),mx,my)){if(unlkTab!==i){sfx.pick();unlkSel=-1;}unlkTab=i;return;}
-    if(inRect(unlkBackRect(),mx,my)){sfx.back();unlkSel=-1;state=MENU;return;}
+    if(inRect(unlkBackRect(),mx,my)){sfx.back();unlkSel=-1;unlkFoc=-1;unlkTab=-1;return;}
     var uT=unlkTiles();
     for(i=0;i<uT.length;i++)if(inRect(uT[i].r,mx,my)){
       if(unlkSel===i){unlkSel=-1;sfx.back();}else{unlkSel=i;sfx.open();}
@@ -8730,7 +9125,7 @@ function down(e){
       /* the hit area is the whole column; what lights up is the ship */
       var msr=menuShipRect();
       pressedSprite(MENU_SHIP,msr.x,msr.y);
-      sfx.open();state=SETTINGS;setPage=1;setBack=MENU;return;
+      sfx.open();state=SETTINGS;setPage=1;setBack=MENU;czStart(1);return;
     }
     for(i=0;i<MENU_ITEMS.length;i++)
       if(inRect(menuRect(i),mx,my)){pressed(menuRect(i));menuPick(i);return;}
@@ -10221,6 +10616,15 @@ function solidAt(x,y){
   }
   return false;
 }
+/* the same, for something with a size of its own: pad widens each rock */
+function solidAtR(x,y,pad){
+  var L=DFIELD.solid,q,R;
+  for(q=0;q<L.length;q++){R=L[q].r+1+pad;
+    if(Math.abs(x-L[q].x)>R+1||Math.abs(y-L[q].y)>R+1)continue;
+    if(Math.hypot(x-L[q].x,y-L[q].y)<R)return true;
+  }
+  return false;
+}
 /* Each gun's rounds in that gun's own colour, so you can see which gun is
    doing what: [trail, head]. The machine gun's neon, the shotgun's orange,
    the sniper's dark green with a brighter green head so the streak still
@@ -11124,7 +11528,7 @@ function drawThrustDir(x,y,ang,f){
    are actually going - sat still, even a maxed thruster only idles. Big
    flames get a white-hot core and a red tail. */
 var FLAME_OR,FLAME_YE,FLAME_RD,FLAME_WH;
-function applyFlame(){var f=FLAME_THEMES[flameTheme]||FLAME_THEMES[0];
+function applyFlame(){var f=aiLook?FLAME_THEMES[0]:(FLAME_THEMES[flameTheme]||FLAME_THEMES[0]);
   FLAME_OR=f.O;FLAME_YE=f.Y;FLAME_RD=f.R;FLAME_WH=f.W;}
 applyFlame();
 /* A flame for the picker: pointing down out of a nozzle, k to a pixel, in a
@@ -11189,9 +11593,14 @@ function drawThrust(gridX,top,k,f){
   /* Rounded on the way out. k is a whole number for the menu and the field,
      but the launch passes through every size between them, and a fillRect at
      a fractional edge is a soft grey line in a game with no soft edges. */
+  /* V3.14: each row runs from its own rounded edge to the NEXT row's, so at
+     an in-between size the rows meet exactly - rounding each row's height
+     on its own left a dark one-pixel gap across the flame on some frames */
   function row(n,i){
-    var x=Math.round(gridX+(SHIP_MID-(n-1)/2)*k), y=Math.round(top+i*k);
-    ctx.fillRect(x,y,Math.max(1,Math.round(n*k)),Math.max(1,Math.round(k)));
+    var c0=SHIP_MID-(n-1)/2,
+        x0=Math.round(gridX+c0*k),x1=Math.round(gridX+(c0+n)*k),
+        y0=Math.round(top+i*k),y1=Math.round(top+(i+1)*k);
+    ctx.fillRect(x0,y0,Math.max(1,x1-x0),Math.max(1,y1-y0));
   }
   /* 5 columns against the engine's 3 - a slight flare at the nozzle */
   ctx.fillStyle=FLAME_OR;
@@ -11433,7 +11842,7 @@ var HOT_A=['#a8140a','#e02a12','#ff5a1f','#ff8a3a','#ff5a1f','#e02a12','#a8140a'
 function hullWants(){
   var f=loadW.concat(loadM).concat(upFrame>0&&loadM.indexOf('frame')<0?['frame']:[])
     .filter(function(id){return PART_UNDER[id]||PART_OVER[id];});
-  return f.join(',')+'|'+shipTheme+'|'+flameTheme+'|'+hullHot();
+  return f.join(',')+'|'+(aiLook?'AI':shipTheme)+'|'+(aiLook?'AI':flameTheme)+'|'+hullHot();
 }
 /* Built hulls are kept, so the BOOSTER SURGE flicker - two pictures, swapped
    six times a second - does not rebuild one each time. Each keeps the
@@ -11979,6 +12388,42 @@ function drawChartBtn(){drawMinimap();drawFragHud();drawKillHud();}
    Right-aligned against the map so a bigger number grows out to the left.
    Gold once it is past your best - the same moment NEW RECORD goes up. */
 var KILL_SKULL=['.XXXXX.','XXXXXXX','X..X..X','XXXXXXX','.XX.XX.','.X.X.X.'];
+/* SHOW FPS: in a run, centred just under the settings gear (V2.241 - it
+   started under KILLS); anywhere else, in the bottom left corner. Muted so
+   it never competes with the HUD: green when the game is keeping up with its
+   target (the FRAME RATE setting, or the screen's own rate when that is
+   UNLIMITED), yellow when it is well short, red when it is struggling. */
+/* V3.1: the number stays in the game's font and the word FPS is set
+   small beside it, both standing on the same bottom line. */
+var FPS_MINI={F:['###','#..','##.','#..','#..'],P:['##.','#.#','##.','#..','#..'],S:['.##','#..','.#.','..#','##.']};
+function fpsMini(x,y,col){
+  var w='FPS',i,r,c,g;ctx.fillStyle=col;
+  for(i=0;i<3;i++){g=FPS_MINI[w.charAt(i)];
+    for(r=0;r<5;r++)for(c=0;c<3;c++)if(g[r].charAt(c)==='#')ctx.fillRect(x+i*4+c,y+r,1,1);}
+}
+var FPS_MINI_W=11;
+function drawFps(){
+  /* V3.10: only in a run - not on the menu, the board, unlocks, the index
+     or settings opened from the menu */
+  if(!showFps||menuMusicState())return;
+  var n=fpsShow>0?String(fpsShow):'--',
+      goal=fpsNow()||dispHz||60,k=fpsShow/goal,
+      col=fpsShow<=0?'#465468':(k>=0.9?'#4f9e5a':(k>=0.6?'#b39a46':'#b54f4f')),
+      tw=txtW(n)+2+FPS_MINI_W,x,y;
+  /* V3.13: only ever under the gear. With nowhere else to go it used to
+     drop to the bottom-left corner whenever the gear was not drawn - which
+     is the whole of the flight in from the menu, so every run opened with
+     it flashing down there for a second. Now it waits for the gear and
+     fades in with it. */
+  if(!fpsUnderGear)return;
+  var G=gearRect(),fa=launching()||uiT>0?uiChrome():1;
+  if(fa<=0)return;
+  x=Math.round(G.x+G.w/2-tw/2);y=G.y+G.h+2;
+  if(fa<1)ctx.globalAlpha=fa;
+  txt(n,x,y,col);
+  fpsMini(x+txtW(n)+2,y+FH-5,col);
+  if(fa<1)ctx.globalAlpha=1;
+}
 function drawKillHud(){
   if(!mmShown()||state===TUT)return;
   var t=String(kills).replace(/\B(?=(\d{3})+(?!\d))/g,','),
@@ -12293,6 +12738,7 @@ function drawRunHud(){
   txt(xt,fx+fw-8-txtW(xt),H-13,C_XP);
 
   drawGear(state===SETTINGS?'#ffe066':'#6f8bb0',undefined,undefined,GEAR_K);
+  fpsUnderGear=true;                /* SHOW FPS sits under it in a run */
   drawChartBtn();
 }
 function drawHud(){
@@ -12359,6 +12805,7 @@ function drawHud(){
                  Math.min(SEG,hp-i*SEG));
   drawGear(state===SETTINGS?'#ffe066':(state===LEVELUP?'#2e3f58':'#6f8bb0'),
            undefined,undefined,GEAR_K);
+  fpsUnderGear=true;
   drawChartBtn();
 }
 /* each stat keeps its own colour so the build reads at a glance */
@@ -12490,12 +12937,19 @@ function statList(){
    screen - the build hard left, the run's record hard right - with the
    cards in the middle and the space between them left open. */
 /* fifteen slots: SURGE DROP CHANCE joined the build, then SIZE and DURATION */
-var READ_W=116, READ_TOP=52, READ_SLOTS=15, READ_TALL=21;
+/* READ_SLOTS is how many rows the build column is spaced for. It was 15
+   after SWIFTNESS made the list 16 long, so the last row (DURATION) fell
+   below the bottom slot and sat on the LV line (V2.241). */
+var READ_W=116, READ_TOP=52, READ_SLOTS=16, READ_TALL=21;
+/* The build column starts ten pixels higher than the loadout opposite it
+   (V2.241), so sixteen rows still have room to breathe. The loadout stays at
+   READ_TOP: SHOW FPS sits under the gear just above it. */
+var STAT_TOP=42;
 function readSlotY(i){
   var last=H-20-READ_TALL;
-  return Math.round(READ_TOP+i*(last-READ_TOP)/(READ_SLOTS-1));
+  return Math.round(STAT_TOP+i*(last-STAT_TOP)/(READ_SLOTS-1));
 }
-function statPanel(){return {x:LB_PAD,y:READ_TOP,w:READ_W,h:H-20-READ_TOP};}
+function statPanel(){return {x:LB_PAD,y:STAT_TOP,w:READ_W,h:H-20-STAT_TOP};}
 function tallyPanel(){return {x:W-LB_PAD-READ_W,y:READ_TOP,w:READ_W,h:H-20-READ_TOP};}
 /* The columns either side are not the game, so they are solid rather than
    open space with stars drifting through them: the same purple as the bar
@@ -13031,6 +13485,52 @@ function unlkCell(i,cols,top,h,gapY){
 }
 var unlkSel=-1;
 var UNLK_TABS=['WEAPONS','MODIFICATIONS','ITEMS'],UNLK_ITEMS_ROW=10;
+/* V3.10: UNLOCKS opens on a choice of the three - unlkTab -1 - and a section
+   opens from there. Inside one the tabs along the top still swap straight to
+   another; BACK goes to the choice, and BACK there to the menu. unlkFoc is
+   the card the arrow keys are on, -1 until one is pressed. */
+var unlkFoc=-1,UNLK_COL=['#ff7a59','#4fe3ff','#c86bff'],
+    UNLK_DESC=['THE GUNS YOU CAN FIT, AND THE UPGRADES THEY ALL SHARE',
+               'SHIP-WIDE UPGRADES FROM THE LEVEL-UP CARDS, AND WHAT EACH RARITY ADDS',
+               'POWERS FROM ITEM SHARDS, SORTED BY RARITY'];
+function unlkCardRect(i){
+  var top=64,bot=H-38,gap=14,w=Math.min(230,Math.floor((W-40-2*gap)/3)),
+      h=Math.min(196,bot-top-8),x0=Math.round((W-(3*w+2*gap))/2);
+  return {x:x0+i*(w+gap),y:top+Math.floor((bot-top-h)/2),w:w,h:h};
+}
+function unlkOpen(i){sfx.open();unlkTab=i;unlkSel=-1;unlkFoc=-1;}
+function unlkCount(i){
+  if(i===0)return W_ORDER.length+' WEAPONS';
+  if(i===1)return unlkMods().length+' MODS';
+  return ITEMS.length+' ITEMS';
+}
+function drawUnlkChooser(){
+  var how=hasMouse()?'CLICK':'TAP',i,r,c,on,k,ls,cx,y,its;
+  txt('CHOOSE A SECTION',W/2,44,'#55708f',true);
+  for(i=0;i<3;i++){
+    r=unlkCardRect(i);c=UNLK_COL[i];
+    on=hasMouse()?inRect(r,hovX,hovY):unlkFoc===i;
+    if(hasMouse()&&unlkFoc>=0)on=unlkFoc===i;
+    panel(r,on?'#ffffff':c,on?'rgba(22,30,50,0.9)':'rgba(10,15,28,0.6)');
+    ctx.fillStyle=c;ctx.fillRect(r.x,r.y,r.w,3);
+    cx=r.x+Math.round(r.w/2);y=r.y+46;
+    /* three of what is inside, side by side */
+    if(i===0){
+      ['mg','missile','laser'].forEach(function(id,j){
+        ctx.save();ctx.translate(cx+(j-1)*56,y);ctx.scale(2,2);drawWIcon(id,0,0);ctx.restore();});
+    }else if(i===1){
+      ['dmg','fire','crit'].forEach(function(id,j){drawModIcon(id,cx+(j-1)*46-18,y-18,4);});
+    }else{
+      its=[0,2,3].map(function(rr){return ITEMS.filter(function(it){return it.r===rr;})[0];});
+      its.forEach(function(it,j){if(it)drawItemIcon(it,cx+(j-1)*46-18,y-18,3);});
+    }
+    txtBig(UNLK_TABS[i],cx,r.y+82,c,2);
+    txt(unlkCount(i),cx,r.y+104,'#7fb4e8',true);
+    ls=wrapPlain(UNLK_DESC[i],Math.min(r.w-24,170));   /* the same lines at any width */
+    for(k=0;k<ls.length;k++)txt(ls[k],cx,r.y+124+k*10,'#9fb4cf',true);
+    txt(how+' TO OPEN',cx,r.y+r.h-18,on?'#ffffff':'#55708f',true);
+  }
+}
 function unlkTab3Rect(i){var tw=Math.min(W-40,476),w=Math.floor((tw-16)/3);
   return {x:Math.round(W/2-(3*w+16)/2)+i*(w+8),y:40,w:w,h:20};}
 function unlkMods(){return UPGRADES.filter(function(u){return !u.off&&u.kind!=='once';});}
@@ -13166,6 +13666,13 @@ function drawUnlocks(){
   ctx.fillStyle='rgba(5,4,12,0.92)';ctx.fillRect(0,0,W,H);
   txtBig('UNLOCKS',W/2,14,'#5cff5c',2);
   var i,r,id,c,k,x,T,hi,t,on;
+  if(unlkTab<0){
+    drawUnlkChooser();
+    r=unlkBackRect();panel(r,'#3f6490');
+    drawIcon(IC_BACK,r.x+12,r.y+Math.round((r.h-9)/2),'#3f6490');
+    txt('BACK',W/2+8,r.y+8,'#9fd8ff',true);
+    return;
+  }
   for(i=0;i<3;i++){
     r=unlkTab3Rect(i);on=(unlkTab===i);
     panel(r,on?'#ffe066':'#3f6490',on?'#16233c':'rgba(10,15,28,0.6)');
@@ -13362,7 +13869,7 @@ function wrapPlain(str,maxw){
 }
 function drawOpp(){
   ctx.fillStyle='rgba(5,4,12,0.92)';ctx.fillRect(0,0,W,H);
-  txtBig('THE OPPOSITION',W/2,14,'#ff8a2b',2);
+  txtBig('OPPOSITION INDEX',W/2,14,'#ff8a2b',2);
   var i,r,L=oppList(oppTab),t,seen,hov,c0=oppCell(0),gn=oppScale(oppTab,c0.w-16,c0.h-26);
   for(i=0;i<2;i++){
     r=unlkTabRect(i);var on=(oppTab===i);
@@ -13505,6 +14012,7 @@ var ROWSTYLE={
   'SIGN IN':      {c:'#4fc01f',t:'#b9ffa8',i:IC_PLAY},
   'CREATE ACCOUNT':{c:'#c86bff',t:'#e6b3ff',i:IC_KEY},
   'CHANGE PASSWORD':{c:'#ffd34d',t:'#fff3c4',i:IC_KEY},
+  'CHANGE NAME':  {c:'#4fc9b8',t:'#bff5ee',i:IC_EYE},
   'SIGN OUT':     {c:'#e03b3b',t:'#ff9a9a',i:IC_X},
   'RESET A PASSWORD':{c:'#ff8a2b',t:'#ffc690',i:IC_KEY},
   'PROFILE':      {c:'#19d0c8',t:'#9ff4ee',i:IC_EYE},
@@ -13530,6 +14038,8 @@ function rowStyle(label){
   /* teal, the brighter the faster it is set to run */
   if(label==='FRAME RATE'){var fc=fpsNow();
     return fc===30?{c:'#3a8f86',t:'#a8e0d8',i:IC_FPS}:(fc===60?{c:'#41c9b8',t:'#bff5ee',i:IC_FPS}:{c:'#7dfff0',t:'#e0fffb',i:IC_FPS});}
+  if(label==='SHOW FPS')
+    return showFps?{c:'#41c9b8',t:'#bff5ee',i:IC_FPS}:{c:'#5a6472',t:'#9aa7b5',i:IC_FPS};
   if(label==='DAMAGE NUMBERS')          /* gold, matching a crit number */
     return dmgNumbers?{c:'#ffd34d',t:'#fff3c4',i:IC_HIT}:{c:'#5a6472',t:'#9aa7b5',i:IC_HIT};
   /* cyan like the old full screen button when it was lit, grey when off */
@@ -13658,7 +14168,7 @@ function tutSteps(){var pc=hasMouse(),fs=fsApi();return [
   ['SURGES',['SOMETIMES A KILL DROPS A SURGE: A POWER-UP SUCH AS DOUBLE XP, MORE DAMAGE, A HULL REPAIR OR A FEW SECONDS OF INVULNERABILITY.',
     'FLY OVER ONE TO USE IT. SURGES WAIT WHERE THEY DROPPED AND SHOW ON THE MAP, SO YOU CAN SAVE ONE FOR LATER.'],
     'surge',{pref:['right','below','above'],w:220}],
-  ['FRAGMENTS AND ITEMS',['EVERY KILL ALSO EARNS FRAGMENTS, COUNTED HERE. FILL IT AND YOU GET A SHARD.',
+  ['FRAGMENTS AND ITEMS',['EVERY ALIEN YOU KILL EARNS FRAGMENTS, COUNTED HERE. FILL IT AND YOU GET A SHARD. BOSSES GIVE NONE - THEY DROP A CHEST.',
     'EVERY SHARD OPENS INTO AN ITEM: A BONUS THAT LASTS THE REST OF THE RUN. THE RARER THE ITEM, THE STRONGER IT IS.',
     'IF ONE IS NO USE TO YOU, BANISH IT WHEN IT COMES UP AND IT WILL NOT COME UP AGAIN. YOU GET 3 BANISHES A RUN.'],
     'frag',{pref:['left','below'],w:230}],
@@ -13710,8 +14220,8 @@ function tutSteps(){var pc=hasMouse(),fs=fsApi();return [
     'ACROSS THE TOP: YOUR BEST, THIS RUN\'S TIME, KILLS AND DISTANCE, BOSSES KILLED, KINDS OF ALIEN, HOW MANY OF THE DROPPED GEMS YOU HAVE COLLECTED, AND THE NEXT BOSS.'],
     'chart',{pref:['right','left'],w:230,scene:'chart'}],
   ['THE LEADERBOARD',['RUNS ARE RANKED BY KILLS, THEN BY HOW LONG THEY LASTED.',
-    [['YOUR NAME AND RECOVERY CODE ARE IN',null],['SETTINGS',menuColour('SETTINGS')],
-     ['> PROFILE ON THE MENU. THE CODE GETS YOUR NAME BACK ON ANOTHER DEVICE - KEEP IT SECRET.',null]],
+    [['ONLY SIGNED-IN RUNS GO ON IT. SIGN IN FROM',null],['SETTINGS',menuColour('SETTINGS')],
+     ['> PROFILE, OR THE LINE AT THE BOTTOM OF THE MENU. YOUR RUNS FOLLOW YOUR ACCOUNT TO ANY DEVICE.',null]],
     'CLIMB THE RANKS AND EARN YOUR PLACE IN THE VOID.'],null,{w:300}]
 ];}
 /* a menu button's own colour, so a word that names one matches it */
@@ -14200,8 +14710,8 @@ function drawSettings(){
      run's records down the right are the reason to pause in the first place,
      and dimming the whole canvas put both of them behind a curtain. Opened
      from the menu there is nothing out there to protect, so it covers all. */
-  ctx.fillStyle='rgba(5,4,12,0.90)';
-  ctx.fillRect(0,0,W,H);
+  /* V3.14: none behind the customise page - it keeps the menu's sky */
+  if(setPage!==1){ctx.fillStyle='rgba(5,4,12,0.90)';ctx.fillRect(0,0,W,H);}
   /* Paused mid-run, the top bar stays live under whatever page is open:
      score, wave, lives and the XP bar. This used to sit further down, after
      each sub-page had already returned, so the bar was redrawn on the main
@@ -14211,33 +14721,17 @@ function drawSettings(){
   var i,r;
 
   if(setPage===1){                                   /* ship colour */
-    txtBig('SPACESHIP',W/2,44,'#ffe066',2);
-    txt('TAP A COLOUR',W/2,64,'#3f6490',true);
-    var sl=shipList(),swTop=swatchTop();
-    txt('HULL',hullCX(),swTop-18,'#7fb4e8',true);
-    for(i=0;i<sl.length;i++){
-      r=swatchRect(i);var th=SHIP_THEMES[sl[i]],sel=(sl[i]===shipTheme);
-      panel(r,sel?'#ffe066':th.B,sel?'#16233c':'#0a0f1c');
-      var ix=Math.round(r.x+r.w/2-7),fl=FLAME_THEMES[flameTheme];
-      ctx.drawImage(th.icon,ix,r.y+5);
-      /* the engine in the flame you have picked, as your own ship has it */
-      ctx.fillStyle=fl.O;ctx.fillRect(ix+6,r.y+5+14,1,1);ctx.fillRect(ix+8,r.y+5+14,1,1);
-      ctx.fillStyle=fl.Y;ctx.fillRect(ix+7,r.y+5+14,1,1);
-      txt(th.k,r.x+r.w/2,r.y+26,sel?'#ffe066':'#7fb4e8',true);
+    if(czT>0&&czDir>0){
+      var zp=czP(),ma=Math.max(0,1-zp/0.4);
+      drawMenuScreen(ma,false);drawCustTapLine(ma);
+      drawZoomShip(zp);
+      /* the names under the ship wait until it has stopped, or its flame
+         would pass through them on the way up */
+      drawCustFurniture(smooth((zp-0.4)/0.6),smooth((zp-0.75)/0.25));
+      return;
     }
-    /* The engine's colour, in its own column. Each square shows a flame in
-       all four of its colours - the body, the core, the white-hot heart and
-       the tail it grows at speed - so the whole range can be judged here. */
-    txt('FLAME',flameCX(),swTop-18,'#7fb4e8',true);
-    for(i=0;i<FLAME_THEMES.length;i++){
-      r=flameRect(i);var ft=FLAME_THEMES[i],fsel=(i===flameTheme);
-      panel(r,fsel?'#ffe066':ft.O,fsel?'#16233c':'#0a0f1c');
-      drawFlameIcon(ft,Math.round(r.x+r.w/2),r.y+4,2);
-      txt(ft.k,r.x+r.w/2,r.y+26,fsel?'#ffe066':'#7fb4e8',true);
-    }
-    r=backRect();panel(r,'#3f6490');
-    drawIcon(IC_BACK,r.x+12,r.y+Math.round((r.h-9)/2),'#3f6490');
-    txt('BACK',W/2+8,r.y+10,'#9fd8ff',true);
+    drawCustShip();
+    drawCustFurniture(1);
     return;
   }
 
@@ -14287,7 +14781,7 @@ function drawSettings(){
   }
   if(setPage===2){
     txtBig('SOUND',W/2,42,'#ffe066',2);
-    for(i=0;i<SND_N;i++)drawChan(i);
+    for(i=0;i<SND_N;i++)drawChan(SND_CH[i]);
     r=backRect();panel(r,'#3f6490');
     drawIcon(IC_BACK,r.x+12,r.y+Math.round((r.h-9)/2),'#3f6490');
     txt('BACK',W/2+8,r.y+10,'#9fd8ff',true);
@@ -14467,7 +14961,7 @@ function render(){
        13 frames while the real ship flew away from underneath it. What you
        saw was the customisation ship left hanging at its old position with
        its highlight still on, which is exactly what it was. */
-    if(trLast!==''&&!launching())trSnap();
+    if(trLast!==''&&!launching()&&!(czT>0))trSnap();
     else pressFlash=pressSprite=null;   /* or it leaks into the next one */
     trLast=key;
   }
@@ -14600,7 +15094,14 @@ function render(){
   if(state===TUT)drawTutorial();
   if(state===PICK)drawPick();
   if(state===BOARD)drawBoard();
-  if(state===MENU)drawMenuScreen(1,true);
+  if(state===MENU){
+    if(czT>0&&czDir<0){
+      var zq=czP(),mb=smooth((zq-0.35)/0.65);
+      drawCustFurniture(Math.max(0,1-zq/0.4));
+      drawMenuScreen(mb,false);drawCustTapLine(mb);
+      drawZoomShip(zq);
+    }else drawMenuScreen(1,true);
+  }
   if(launching()){
     /* The menu going, the ship arriving. The furniture is gone by the time
        the ship is halfway down, so the two do not fight for attention. */
@@ -14643,6 +15144,7 @@ function render(){
      also should not wobble, and the real input is positioned against
      untranslated canvas coordinates. */
   if(askName)drawNameCard();
+  drawFps();fpsUnderGear=false;
 
   /* The outgoing screen, on top of the new one and getting fainter. Drawn
      last so it covers everything including the name card, and OUTSIDE the
@@ -14729,7 +15231,7 @@ function drawMenuScreen(al,withShip){
       else if(mlab==='AI RUN')drawIcon(IC_EYE,mr.x+14,icy-4,ch);
       else if(mlab==='TUTORIAL')drawIcon(IC_HELP,mr.x+14,icy-4,ch);
       else if(mlab==='UNLOCKS')drawIcon(IC_KEY,mr.x+13,icy-4,ch);
-      else if(mlab==='THE OPPOSITION')drawIcon(IC_ALIEN,mr.x+12,icy-4,ch);
+      else if(mlab==='OPPOSITION INDEX')drawIcon(IC_ALIEN,mr.x+12,icy-4,ch);
       else drawGear(ch,mr.x+19,icy);
       txt(mlab,mr.x+Math.round(mr.w/2),icy-3,ch,true);
     }
@@ -14793,10 +15295,16 @@ function frame(now){
     if(now<fpsNext-1.5)return;
     fpsNext=Math.max(fpsNext+iv,now-iv*0.5);}
   fDrawn++;
+  /* a gap of two seconds is a hidden tab or a stall, not a frame rate */
+  if(!fpsT0||now-fpsT0>2000){fpsT0=now;fpsCnt=0;}
+  else{fpsCnt++;
+    if(now-fpsT0>=500){fpsShow=Math.round(fpsCnt*1000/(now-fpsT0));fpsCnt=0;fpsT0=now;}}
   try{frameBody(now);}
   catch(e){frameErrs++;if(frameErrs<=5)setTimeout(function(){throw e;},0);}
 }
 function frameBody(now){
+  syncAiLook();
+  musSync();
   if(lsHum&&(state!==PLAY||!hasW('laser')||!wpn.laser.on))lsHumOff();
   var dt=(now-last)/1000;last=now;
   /* V2.217: a frame that took longer than a twentieth of a second used to be
@@ -14806,6 +15314,7 @@ function frameBody(now){
   if(dt>0.1)dt=0.1;
   var steps=dt>0.05?2:1;
   if(TRT>0)TRT=Math.max(0,TRT-dt);
+  if(czT>0)czT=Math.max(0,czT-dt);
   if(warpT>0)warpT=Math.max(0,warpT-dt);
   if(uiT>0)uiT=Math.max(0,uiT-dt);
   if(fsMsgT>0)fsMsgT=Math.max(0,fsMsgT-dt);
@@ -14825,7 +15334,16 @@ fireT=0;bannerT=0;shake=0;invT=0;lvlInvT=0;respawnT=0;conc=2;gap=1.6;spawnT=0;mp
 alarmT=0;lvlFlash=0;
 blockT=0;curw=waveDef(0);level=1;xp=0;xpNeed=xpForLevel(1);pendLv=0;choices=null;
 /* First visit: ask who they are, over the menu, with Later always available. */
-if(!acct)acOpen('signin',true);
+/* V3.8: the sign-in card opens by itself on the first visit and then at
+   most once a day, so a guest who only wants to play is not met with it
+   every time. The menu's footer line is always there as the way in. */
+(function(){
+  if(acct)return;
+  var last=0;try{last=+localStorage.getItem('vv_ask')||0;}catch(e){}
+  if(Date.now()-last<24*3600*1000)return;
+  try{localStorage.setItem('vv_ask',String(Date.now()));}catch(e){}
+  acOpen('signin',true);
+})();
 lbLoad();
 acctCheck();
 /* A window onto the run for the test harnesses. Read-only. */
@@ -14911,7 +15429,8 @@ window.__E={s:function(){return{state:state,PLAY:PLAY,wi:wi,level:level,secs:run
   fieldTo:function(f){sh=shMax()*f;return sh;},
   thrustTo:function(v){upThrust=v;return shipTop();},
   luBtns:function(){return [luBtnRect(0),luBtnRect(1)];},
-  audio:function(){return {frameErrs:frameErrs,errs:audioErrs,last:audioErrLast,vol:[sndMaster,sndMusic,sndShot],on:[onMaster,onMusic,onShot]};},
+  audio:function(){return {frameErrs:frameErrs,errs:audioErrs,last:audioErrLast,vol:[sndMaster,sndMusic,sndShot,sndSfx],on:[onMaster,onMusic,onShot,onSfx],
+    sndRows:SND_CH.map(function(i){return {i:i,lab:CHAN[i][0],r:chanRect(i),tg:chanToggle(i),tr:chanTrack(i)};})};},
   lu:function(){return {state:state,pend:pendLv,left:refreshLeft,lock:lvlLock,hand:choices?choices.map(function(c){return c.u.id+':'+c.r;}):null,w:loadW.join(','),m:loadM.join(',')};},
   kills:function(){return {kills:kills,gems:gems.length,hp:hp,aliens:aliens.length};},
   near:function(){var on=0,ahead=0,tot=aliens.length,i,a,dx,dy,h=Math.atan2(vel.y,vel.x);
@@ -14923,7 +15442,7 @@ window.__E={s:function(){return{state:state,PLAY:PLAY,wi:wi,level:level,secs:run
   load:function(w,m){if(w)loadW=w.slice();if(m)loadM=m.slice();return {w:loadW,m:loadM};},
   head:function(){return head;},
   banishGeo:function(){return {btn:banishRect(),yes:banishYes(),no:banishNo(),card:banishCard()};},
-  items:function(){return {banished:Object.keys(banished),banishLeft:banishLeft,banishAsk:banishAsk,canBanish:canBanish(),
+  items:function(){return {banished:Object.keys(banished),banishLeft:banishLeft,banishAsk:banishAsk,canBanish:canBanish(),shardDead:shardDead,
     frags:frags,tot:fragsTot,need:shardNeed,shards:shardsGot,q:shardQ,
     n:JSON.parse(JSON.stringify(itemN)),escorts:escorts.length,state:state,t:shardT,
     item:shardItem?shardItem.id:null,r:shardR,kills:kills};},
@@ -14952,6 +15471,14 @@ window.__E={s:function(){return{state:state,PLAY:PLAY,wi:wi,level:level,secs:run
   dropGemsAround:function(n,d){for(var i=0;i<n;i++){var a=i/n*Math.PI*2;dropGem(ship.x+Math.cos(a)*d,ship.y+Math.sin(a)*d,1);}return gems.length;},
   aliensRaw:function(){return aliens;},
   oppGo:function(tab,sel){state=OPP;oppTab=tab;oppSel=sel;devMode=true;return state;},
+  bshot:function(x,y,vx,vy,r){bshots.push({x:x,y:y,vx:vx,vy:vy,r:r||4,col:'#ff4040',life:BA_LIFE,dmg:1,home:0,
+    spd:Math.hypot(vx,vy),src:'TEST'});return bshots.length;},
+  bshotList:function(){return bshots.map(function(b){return {x:+b.x.toFixed(1),y:+b.y.toFixed(1)};});},
+  shipAt:function(){return {x:ship.x,y:ship.y};},
+  look:function(){return {ai:aiLook,auto:autoPlay,hull:aiLook?'AI':SHIP_THEMES[shipTheme].k,flame:FLAME_OR,picked:SHIP_THEMES[shipTheme].k+'/'+FLAME_THEMES[flameTheme].k};},
+  sfxPlay:function(k){if(!sfx[k])return false;sfx[k]();return true;},
+  solidsView:function(){return DFIELD.solid.filter(function(c){return Math.abs(c.x-cam.x)<W/2-40&&Math.abs(c.y-cam.y)<H/2-30;})
+    .map(function(c){return {x:c.x,y:c.y,r:c.r};});},
   bossAt:function(n,dx,dy){var t=BOSSES[n];var a=newAlien(t,ship.x+dx,ship.y+dy-t.h/2,t.spd*curw.spd,rollAffixes(t));
     a.afx=[];aliens.push(a);return t.nm;},
   hurtTest:function(d){var h0=hp;invT=0;takeHit('test',false,d);return +(h0-hp).toFixed(3);},
@@ -14963,7 +15490,7 @@ window.__E={s:function(){return{state:state,PLAY:PLAY,wi:wi,level:level,secs:run
     return {aliens:aliens.length,bullets:bullets.length,parts:parts.length,gems:gems.length,dnums:dnums.length,
       rocks:rocks.length,wrecks:wrecks.length,heals:heals.length,holes:holes.length,blasts:blasts.length,
       missiles:missiles.length,gas:g,meteors:meteors.length,undead:undead.length,skulls:skulls.length,shocks:shocks.length,ups:ups.length};},
-  unlkGo:function(t){state=UNLK;unlkTab=t;unlkSel=-1;return state;},
+  unlkGo:function(t){state=UNLK;unlkTab=t;unlkSel=-1;unlkFoc=-1;return state;},
   items2:function(){return {hp:+hp.toFixed(2),hpMax:hpMax(),hpCap:+hpCap().toFixed(2),swift:upSwift,dodge:dodgeChance(),swN:swN,qlN:qlN,bossItemQ:bossItemQ,bossItems:bossItems,shards:shardsGot,baN:baN,bshots:bshots.length,okN:okN,execN:execN,leechN:leechN,pierce:upPierce,undead:undead.length,ncRaised:ncRaised,ncKills:ncKills,fearN:fearN,fearTop:fearTop,feared:aliens.filter(function(a){return a.fear>0;}).length,mtN:mtN,mtHits:mtHits,mtT:+mtT.toFixed(2),meteors:meteors.length,still:+stillT.toFixed(2),hover:+hoverMul().toFixed(2),hoverStep:hoverStep,steadyN:steadyN,fragxN:fragxN,
     ovrN:ovrN,soulN:soulN,soulHp:soulHp,ltN:ltN,ltCD:+ltCD.toFixed(2),frN:frN,frCD:+frCD.toFixed(2),
     frozen:aliens.filter(function(a){return a.frz>0;}).length,alive:aliens.length,hpMax:hpMax(),hp:+hp.toFixed(2),
@@ -15019,10 +15546,13 @@ window.__E={s:function(){return{state:state,PLAY:PLAY,wi:wi,level:level,secs:run
     fxr:(state===SETTINGS&&setPage===6)?{tg:chanToggle(3),tr:chanTrack(3)}:null,
     itemsPage:itemsOpen?{tiles:itemsSorted().map(function(it,i){return {id:it.id,r:itemTileRect(i)};}),back:itemsBackRect(),sel:itemSel}:null,
     itemsPane:itemsPaneRect(),
+    hulls:(state===SETTINGS&&setPage===1)?shipList().map(function(t,i){return {lab:SHIP_THEMES[t].k,r:swatchRect(i)};}):null,
+    custBack:custBackRect(),
     flames:(state===SETTINGS&&setPage===1)?FLAME_THEMES.map(function(t,i){return {lab:t.k,r:flameRect(i)};}):null,flame:FLAME_THEMES[flameTheme].k,
     back:backRect(),state:state,setPage:setPage,gear:gearRect(),wbox:loadW.map(function(id,i){return {id:id,r:loBoxRect(0,i)};}),confirmYes:confirmAct?confirmYes():null,confirm:confirmAct,
     unlk:state===UNLK?unlkTiles().map(function(t){return {lab:t.lab,r:t.r};}):null,
-    unlkTabs:[0,1,2].map(unlkTab3Rect),unlkTab:unlkTab,unlkSel:unlkSel};},
+    unlkTabs:[0,1,2].map(unlkTab3Rect),unlkTab:unlkTab,unlkSel:unlkSel,
+    unlkCards:[0,1,2].map(unlkCardRect),unlkBack:unlkBackRect()};},
   vel:function(){return {x:vel.x,y:vel.y,head:head,top:shipTop()};},
   wpn:function(){return {w:loadW,m:loadM,missiles:missiles.length,blasts:blasts.length,
     bullets:bullets.length,kinds:bullets.reduce(function(o,b){o[b.w]=(o[b.w]||0)+1;return o;},{}),
@@ -15084,10 +15614,13 @@ window.__E={s:function(){return{state:state,PLAY:PLAY,wi:wi,level:level,secs:run
       stats:wStats('pillar'),pierce:wPierce('pillar'),tip:wTipRows('pillar').map(function(r){return r[0]+' '+r[1];})};},
   lscool:function(){return {cool:lsCool(),fire:wFire('laser')};},
   dmgSum:function(){return dmgSum;},
+  cz:function(){return {t:czT,dir:czDir,p:czP(),r:czT>0?czRect(czP()):null,menu:menuShipRect(),cust:custShipRect(),state:state,page:setPage};},
+  mus:function(){return {playing:MUS.playing,mode:MUS.mode,stage:MUS.stage,bpm:MUS.bpm,step:MUS.step,state:state,setPage:setPage,setBack:setBack,infoBack:infoBack,ac:AC?AC.state:'none'};},
   renderMusic:function(secs,stage,bpm){
-    var sr=44100,off=new OfflineAudioContext(2,Math.round(sr*secs),sr),B=mbusBuild(off),sd=60/(bpm||108)/4,st=0,t=0.05;
+    var sr=44100,off=new OfflineAudioContext(2,Math.round(sr*secs),sr),B=mbusBuild(off),
+        menu=stage==='menu',sd=60/(menu?MENU_BPM:(bpm||108))/4,st=0,t=0.05;
     B.out.gain.value=MUS_LV;B.dl.delayTime.value=sd*3;
-    while(t<secs-0.1){swStep(off,B,st,t,sd,stage);t+=sd;st++;}
+    while(t<secs-0.1){if(menu)swMenuStep(off,B,st,t,sd);else swStep(off,B,st,t,sd,stage);t+=sd;st++;}
     return off.startRendering().then(function(buf){return wavB64(buf);});},
   renderSfx:function(name,secs,arg){
     var sr=44100,off=new OfflineAudioContext(2,Math.round(sr*secs),sr),keep=AC;
@@ -15455,9 +15988,9 @@ window.__E={s:function(){return{state:state,PLAY:PLAY,wi:wi,level:level,secs:run
 /* Everything above that can change a run marks it as touched. The few that
    only READ are left alone, so looking does not cost a run its place. */
 (function(){
-  var readOnly={holeTest:1,ins:1,runInfo:1,farWhere:1,ultras:1,rares:1,audio:1,s:1,vel:1,opp:1,ui:1,items:1,stats:1,shardOdds:1,escSample:1,gemInfo:1,gemSum:1,board:1,banishGeo:1,surges:1,record:1,botDbg:1,botPick:1,map:1,chart:1,deck:1,mix:1,curve:1,wpn:1,near:1,kills:1,lu:1,
+  var readOnly={cz:1,mus:1,holeTest:1,ins:1,runInfo:1,farWhere:1,ultras:1,rares:1,audio:1,s:1,vel:1,opp:1,ui:1,items:1,stats:1,shardOdds:1,escSample:1,gemInfo:1,gemSum:1,board:1,banishGeo:1,surges:1,record:1,botDbg:1,botPick:1,map:1,chart:1,deck:1,mix:1,curve:1,wpn:1,near:1,kills:1,lu:1,
                 luBtns:1,bosses:1,head:1,shotLogGet:1,dummyHits:1,dummyHp:1,curseStats:1,
-                wstat:1,wtip:1,dealt:1,losTo:1,tut:1,wrecks:1,acct:1,geom:1};
+                wstat:1,wtip:1,dealt:1,losTo:1,tut:1,wrecks:1,acct:1,geom:1,bshotList:1,shipAt:1,solidsView:1,sfxPlay:1,look:1};
   Object.keys(window.__E).forEach(function(k){
     var f=window.__E[k];
     if(typeof f!=='function'||readOnly[k])return;

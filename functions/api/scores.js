@@ -29,14 +29,10 @@ const FAIL_MAX = 8, LOCK_MS = 15 * 60 * 1000;
  * the server quietly turns their runs BLUE on the board. */
 const SHIPS = ["YELLOW", "BLUE", "RED", "GREEN", "ORANGE", "PURPLE", "FAE", "SABLE"];
 
-/* Carried over from the recovery codes. A device that still has one of these
- * codes saved sends it when its player signs in, and the account picks up
- * what the code used to unlock. Matched on the first 16 hex characters of the
- * code's SHA-256 - never the code itself, which must not be in this file. */
-const PERKS = {
-  "a84cd848ece36ce6": { hull: "FAE", admin: 0 },
-  "869f53d2f8e93a81": { hull: "SABLE", admin: 1 },
-};
+/* A personal hull (accounts.hull) and admin (accounts.admin) are set on an
+ * account by hand, in the D1 console. V3.8: the old hand-over from a saved
+ * recovery code is gone - codes were saved under the game's old address, so
+ * no device could still send one. */
 
 /* The board answers any page that asks - the game on its own site, its
  * itch.io page (served from itch's CDN in a frame), a preview. Sign-in rides
@@ -183,18 +179,6 @@ async function whoIs(db, token) {
 function me(a) {
   return { name: a.name, h: a.pub, hull: a.hull || "", admin: !!a.admin };
 }
-/* A saved recovery code, if the device still has one, passes on what it
- * unlocked. Never takes anything away. */
-async function applyPerks(db, a, legacy) {
-  const code = String(legacy ?? "");
-  if (!/^[a-z0-9]{6,32}$/.test(code)) return a;
-  const p = PERKS[(await sha(code)).slice(0, 16)];
-  if (!p) return a;
-  const admin = (a.admin || p.admin) ? 1 : 0;
-  if (a.hull === p.hull && a.admin === admin) return a;
-  await db.prepare("UPDATE accounts SET hull = ?, admin = ? WHERE uid = ?").bind(p.hull, admin, a.uid).run();
-  return { ...a, hull: p.hull, admin };
-}
 
 /* ---- the board ---- */
 function better(next, prev) {
@@ -251,15 +235,14 @@ export async function onRequest(context) {
       } catch {
         return fail("taken");                     /* lost a race for the name */
       }
-      let a = await db.prepare("SELECT * FROM accounts WHERE uid = ?").bind(uid).first();
-      a = await applyPerks(db, a, body.legacy);
+      const a = await db.prepare("SELECT * FROM accounts WHERE uid = ?").bind(uid).first();
       return json({ ok: true, token: await newSession(db, uid), me: me(a) });
     }
 
     /* ---- signing in ---- */
     if (op === "login") {
       const name = cleanName(body.name);
-      let a = name ? await db.prepare("SELECT * FROM accounts WHERE ukey = ?").bind(name).first() : null;
+      const a = name ? await db.prepare("SELECT * FROM accounts WHERE ukey = ?").bind(name).first() : null;
       if (!a) return fail("no such player");
       const now = Date.now();
       if (a.lockt > now) return json({ ok: false, error: "locked", mins: Math.ceil((a.lockt - now) / 60000) });
@@ -278,7 +261,6 @@ export async function onRequest(context) {
         await db.prepare("UPDATE accounts SET algo = ?, salt = ?, hash = ? WHERE uid = ?")
           .bind(h.algo, h.salt, h.hash, a.uid).run();
       }
-      a = await applyPerks(db, a, body.legacy);
       return json({ ok: true, token: await newSession(db, a.uid), me: me(a) });
     }
 
@@ -286,7 +268,22 @@ export async function onRequest(context) {
     const a = await whoIs(db, body.token);
     if (!a) return fail("signed out");
 
-    if (op === "me") return json({ ok: true, me: me(await applyPerks(db, a, body.legacy)) });
+    if (op === "me") return json({ ok: true, me: me(a) });
+
+    /* ---- a new name (V3.8): the board shows it at once, since rows carry
+     * the account, not a copy of the name. The old one is free again. ---- */
+    if (op === "rename") {
+      const name = cleanName(body.name);
+      if (!nameOk(name)) return fail("bad name");
+      if (name === a.ukey) return json({ ok: true, me: me(a) });
+      if (await db.prepare("SELECT 1 FROM accounts WHERE ukey = ?").bind(name).first()) return fail("taken");
+      try {
+        await db.prepare("UPDATE accounts SET ukey = ?, name = ? WHERE uid = ?").bind(name, name, a.uid).run();
+      } catch {
+        return fail("taken");                     /* lost a race for the name */
+      }
+      return json({ ok: true, me: me({ ...a, ukey: name, name }) });
+    }
 
     if (op === "logout") {
       await db.prepare("DELETE FROM sessions WHERE th = ?").bind(await sha(body.token)).run();
