@@ -969,7 +969,9 @@ function tierOf(wave){return Math.floor((wave-1)/10);}
 /* How fast an alien's health compounds, per wave, for the WHOLE game. It is
    declared here because INS_HP is derived from it below and must not be a
    second copy of the same number - see baseHp for why this value. */
-var HP_GROW=1.040;
+/* V2.232: 5% a step (every 18s, about 17% a minute), up from 4% - a decent
+   run was out-running 4% by 20-25 minutes. */
+var HP_GROW=1.050;
 /* The one place an alien's health is worked out. A type with flat set keeps
    that number for the whole game; everything else rides the wave multiplier.
    The SHIELDED affix and splitter children both read THIS rather than doing
@@ -1019,7 +1021,11 @@ function hpOf(t){return t.flat?t.flat:t.hp*curw.hp*curseMul();}
    gate was back under one by 180. So health is now one curve for the whole
    game and this is baseHp's own rate, not a copy of it: change HP_GROW and
    the gate stays seamless by construction rather than by remembering. */
-var INS_HP=HP_GROW,      /* health: the SAME rate as waves 1-100 */
+/* V2.232: INSANITY now has its own, much steeper rate - 10% a step (about
+   37% a minute) from the moment the 30-minute boss falls. Still anchored to
+   the wave-100 figure, so nothing jumps at the gate; it is the climb after
+   it that changes. */
+var INS_HP=1.10,         /* health past the gate: 10% a step */
     INS_GAP=0.9745,      /* spawn gap shrinks by this each wave */
     INS_GAPMIN=0.012,    /* 83 arrivals a second at the floor */
     INS_CONC_EVERY=3,    /* one more alien allowed on screen every N waves */
@@ -1536,7 +1542,7 @@ function bulletDmg(){return DMG*upDmg;}
 function pct(m){return Math.round((m-1)*100);}
 
 /* ================= waves ================= */
-var VERSION='V2.229';
+var VERSION='V2.234';
 var MAXWAVE=100;
 /* Difficulty is carried by HP, speed, concurrency and spawn rate rather than
    by ever-longer waves, so a late wave is savage but still finishes. */
@@ -4573,7 +4579,7 @@ function drawUndead(){
    the nearest live alien within OK_JUMP, with a red flick between them. If
    that kills it too, what is left goes on again - each hop can only carry
    what the last one did not need, so it always runs out. */
-var OK_JUMP=170,OK_QMAX=60,okQ=[],okLines=[],okN=0,execN=0,leechN=0,qlN=0;
+var OK_JUMP=170,OK_QMAX=60,okQ=[],okLines=[],okHop=false,okN=0,execN=0,leechN=0,qlN=0;
 function okRun(){
   var guard=0,q,i,a,best,bd,d,hr;
   while(okQ.length&&guard++<OK_QMAX){
@@ -4581,7 +4587,7 @@ function okRun(){
     for(i=0;i<aliens.length;i++){a=aliens[i];if(a===q.src||!a.solid||a.hp<=0)continue;
       d=(a.x-q.x)*(a.x-q.x)+(a.y+a.t.h/2-q.y)*(a.y+a.t.h/2-q.y);if(d<bd){bd=d;best=a;}}
     if(!best||q.v<1)continue;
-    hr=applyHit(best,q.v);best.fl=0.06;okN++;
+    okHop=true;hr=applyHit(best,q.v);okHop=false;best.fl=0.06;okN++;
     addDmgNum(best.x,best.y+best.t.h/2,hr.dealt>0?hr.dealt:hr.absorbed,0,best.t.w/2);
     okLines.push({x0:q.x,y0:q.y,x1:best.x,y1:best.y+best.t.h/2,t:0});if(okLines.length>20)okLines.shift();
     if(best.hp<=0){var k=aliens.indexOf(best);if(k>=0)killAlien(best,k);}
@@ -6880,8 +6886,12 @@ function applyHit(a,dv){
     a.hp=0;execN++;burst(a.x,a.y+a.t.h/2,10,'#e03b3b',1.4);sfx.execute();}
   /* OVERKILL - what was more than it needed goes on to the next one;
      queued like lightning, for the same reason */
+  /* V2.230: the extra copies' bonus is paid once, on the hop out of YOUR
+     kill. A hop's own kill passes on only what it did not need - with the
+     bonus on every hop, two copies grew the chain instead of spending it
+     and one kill could clear forty weak aliens. */
   if((itemN.overkill||0)>0&&hp0>0&&a.hp<0&&okQ.length<OK_QMAX)
-    okQ.push({src:a,x:a.x,y:a.y+a.t.h/2,v:-a.hp*(1+0.25*(itemN.overkill-1))});
+    okQ.push({src:a,x:a.x,y:a.y+a.t.h/2,v:-a.hp*(okHop?1:(1+0.25*(itemN.overkill-1)))});
   dmgSum+=Math.max(0,dv)+into;               /* a running total, for the tests */
   return {dealt:dv,absorbed:into};
 }
@@ -7221,7 +7231,7 @@ function lbRecover(code){
   }
   try{
     if(typeof setTimeout==='function')t=setTimeout(function(){finish(null);},9000);
-    fetch('/api/scores',{method:'POST',headers:{'Content-Type':'application/json'},
+    fetch(lbApi(),{method:'POST',headers:{'Content-Type':'application/json'},
       body:JSON.stringify({check:code})})
       .then(function(r){return r.json();})
       .then(finish)
@@ -7246,7 +7256,7 @@ function adoptCode(code,d){
   sfx.open();
   if(!canFetch())return;
   try{
-    fetch('/api/scores',{method:'POST',headers:{'Content-Type':'application/json'},
+    fetch(lbApi(),{method:'POST',headers:{'Content-Type':'application/json'},
       body:JSON.stringify({merge:1,id:code,from:from,v:BOARD_ERA})})
       .then(function(r){return r.json();})
       .then(function(d2){if(d2&&d2.ok&&d2.rows&&viewingCurrent())lbApply(d2);lbRegister();})
@@ -7259,7 +7269,7 @@ function adoptCode(code,d){
 function lbRegister(){
   if(!canFetch()||!playerId)return;
   try{
-    fetch('/api/scores',{method:'POST',headers:{'Content-Type':'application/json'},
+    fetch(lbApi(),{method:'POST',headers:{'Content-Type':'application/json'},
       body:JSON.stringify({register:1,id:playerId,name:playerName||'',
                            ship:SHIP_THEMES[shipTheme].k})})
       .then(function(r){return r.json();}).catch(function(){});
@@ -7416,6 +7426,19 @@ function lbFallback(){
 /* The board is a nice-to-have: nothing in here may ever stop the game
    starting, so every call is guarded and failure just means a local board. */
 function canFetch(){return typeof fetch==='function';}
+/* V2.233/V2.234: where the board lives. Wherever the game is served from its
+   own site - Cloudflare under any address it is given, a custom domain later,
+   Netlify, a local test - the page and the board share an address, so a bare
+   /api/scores reaches it. Only where the game is played from somebody else's
+   site does that fail: itch.io plays it from its own CDN inside a frame, and
+   a Claude preview is the same. There the call goes to the board's full
+   address, LB_HOST, instead. */
+var LB_HOST='knox-voidrunner-endless.knoxarok.workers.dev';
+function lbAway(){
+  var h='',p='';try{h=String(location.hostname||'');p=String(location.protocol||'');}catch(e){}
+  return !/^https?:$/.test(p)||/(^|\.)itch\.(io|zone)$/.test(h)||/(^|\.)hwcdn\.net$/.test(h)||/(^|\.)(claude\.ai|claudeusercontent\.com|anthropic\.com)$/.test(h);
+}
+function lbApi(q){return (lbAway()?'https://'+LB_HOST:'')+'/api/scores'+(q||'');}
 function lbLoad(era){
   if(era&&era!==LB.era){LB.era=era;LB.rows=[];LB.mode='local';LB.scroll=0;LB.busy=false;}
   if(LB.busy)return;
@@ -7438,7 +7461,7 @@ function lbLoad(era){
   }
   try{
     if(typeof setTimeout==='function')t=setTimeout(function(){finish(null);},8000);
-    fetch('/api/scores?v='+majorVer(),{method:'GET'})
+    fetch(lbApi('?v='+majorVer()),{method:'GET'})
       .then(function(r){return r.json();})
       .then(finish)
       .catch(function(){finish(null);});
@@ -7466,7 +7489,7 @@ function lbSubmit(kills,time){
   LB.rows=lbMergeMine(LB.rows?LB.rows.slice():[]);
   lbRefreshSoon();
   try{
-    fetch('/api/scores',{method:'POST',headers:{'Content-Type':'application/json'},
+    fetch(lbApi(),{method:'POST',headers:{'Content-Type':'application/json'},
       body:JSON.stringify({id:playerId,name:playerName||'ANON',kills:kills,time:time,
                            ship:SHIP_THEMES[shipTheme].k,v:BOARD_ERA})})
       .then(function(r){return r.json();})
@@ -7499,7 +7522,7 @@ function lbReconcile(){
   if(!runBeats(b.kills||0,b.time||0,mine))return;
   lbReconciled=true;
   try{
-    fetch('/api/scores',{method:'POST',headers:{'Content-Type':'application/json'},
+    fetch(lbApi(),{method:'POST',headers:{'Content-Type':'application/json'},
       body:JSON.stringify({id:playerId,name:playerName||'ANON',kills:b.kills,time:b.time,
                            ship:b.ship||SHIP_THEMES[shipTheme].k,
                            v:BOARD_ERA})})
@@ -11898,7 +11921,23 @@ function drawChartIcon(col,atx,aty){
     ctx.fillRect(atx+3+i*8,aty+5+up,7,19-up*2);}
   ctx.fillStyle='#4fa3ff';ctx.fillRect(atx+13,aty+13,3,3);
 }
-function drawChartBtn(){drawMinimap();drawFragHud();}
+function drawChartBtn(){drawMinimap();drawFragHud();drawKillHud();}
+/* V2.231: the run's kills, just left of the minimap and level with its top.
+   Right-aligned against the map so a bigger number grows out to the left.
+   Gold once it is past your best - the same moment NEW RECORD goes up. */
+var KILL_SKULL=['.XXXXX.','XXXXXXX','X..X..X','XXXXXXX','.XX.XX.','.X.X.X.'];
+function drawKillHud(){
+  if(!mmShown()||state===TUT)return;
+  var t=String(kills).replace(/\B(?=(\d{3})+(?!\d))/g,','),
+      rec=best>0&&kills>best&&!testRun&&!probed&&!devMode&&!autoPlay,
+      col=rec?C_GOLD:'#e8eef8',ic=rec?C_GOLD:'#9fb0c4',
+      tw=txtW(t),x=MM.x-MM_Z-6-tw,y=MM.y+2,r,q;
+  txt(t,x,y,col);
+  ctx.fillStyle=ic;
+  for(r=0;r<KILL_SKULL.length;r++)for(q=0;q<7;q++)
+    if(KILL_SKULL[r][q]==='X')ctx.fillRect(x-11+q,y+r,1,1);
+  txt('KILLS',MM.x-MM_Z-6-txtW('KILLS'),y+11,'#5f6f86');
+}
 /* ================= full screen =================
    A button in the top bar beside the chart and the gear, another in the top
    right of the home screen, and F on the keyboard. The browser decides
@@ -15222,6 +15261,8 @@ window.__E={s:function(){return{state:state,PLAY:PLAY,wi:wi,level:level,secs:run
     bossSeen:bossSeen,bossT:bossT,alive:aliens.map(function(a){return a.t.key||a.t.nm;})};},
   dodgeTest:function(n){var d=0,i,s0,h0;for(i=0;i<n;i++){swInvT=0;s0=swN;h0=hp;takeHit('test',false,0.001);if(swN>s0)d++;hp=h0;}swInvT=0;swFxT=0;dnums=[];return d/n;},
   swInfo:function(){return {swift:+upSwift.toFixed(4),pct:swPct(upSwift),chance:dodgeChance(),maxed:modMaxed('swift'),fitted:loadM.indexOf('swift')>=0};},
+  hitFirst:function(dv){var a=aliens[0];if(!a)return null;var o0=okN;applyHit(a,dv);if(a.hp<=0)killAlien(a,0);okRun();return {hops:okN-o0,left:aliens.length};},
+  waveHp:function(n,kind){stepUp(n);return {wi:wi,mul:+curw.hp.toFixed(2),hp:Math.round(hpOf(TYPES[kind||'scout']))};},
   killAll:function(){var n=0;for(var i=aliens.length-1;i>=0;i--){killAlien(aliens[i],i);n++;}return n;},
   killBosses:function(){var n=0;
     for(var i=aliens.length-1;i>=0;i--)if(aliens[i].t.boss){killAlien(aliens[i],i);n++;}

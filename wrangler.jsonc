@@ -1,0 +1,21 @@
+// Cloudflare Workers config for Endless: the game is served from public/,
+// the leaderboard runs in worker/index.js, scores live in the D1 database
+// bound as DB. The name must match the Cloudflare project's name.
+{
+  "name": "knox-voidrunner-endless",
+  "main": "worker/index.js",
+  "compatibility_date": "2026-12-01",
+  // the site answers at knox-voidrunner-endless.knoxarok.workers.dev
+  "workers_dev": true,
+  "assets": {
+    "directory": "./public",
+    "binding": "ASSETS"
+  },
+  "d1_databases": [
+    {
+      "binding": "DB",
+      "database_name": "endless-scores",
+      "database_id": "44756a0e-b84f-4875-8a5a-6e88b5b15dd5"
+    }
+  ]
+}
