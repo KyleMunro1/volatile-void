@@ -40,7 +40,7 @@ html,body{height:100%;height:100dvh;background:#05040c;overflow:hidden;overscrol
    fits the game to the window moves onto the box as a transform, which the
    GPU applies to the finished texture. */
 #box{position:absolute;left:50%;top:50%;transform-origin:50% 50%;line-height:0}
-#nameIn{position:fixed;display:none;z-index:5;background:transparent;border:0;outline:0;
+#nameIn,#acIn1,#acIn2{position:fixed;display:none;z-index:5;background:transparent;border:0;outline:0;
   color:transparent;caret-color:transparent;font-size:16px;padding:0;margin:0;
   -webkit-tap-highlight-color:transparent}
 /* visibility:hidden until the first frame has been drawn - frame() turns it
@@ -75,6 +75,11 @@ canvas{image-rendering:pixelated;image-rendering:crisp-edges;background:#05040c;
        card still looks hand-pixelled. -->
   <input id="nameIn" type="text" maxlength="14" autocomplete="off"
          autocapitalize="characters" autocorrect="off" spellcheck="false">
+  <!-- V2.238: the sign-in card's two fields, invisible in the same way -->
+  <input id="acIn1" type="text" maxlength="14" autocomplete="username"
+         autocapitalize="characters" autocorrect="off" spellcheck="false">
+  <input id="acIn2" type="password" maxlength="64" autocomplete="current-password"
+         autocapitalize="off" autocorrect="off" spellcheck="false">
   
 </div>
 <script>
@@ -162,6 +167,7 @@ var UI_W=REF_W, UI_X=Math.round((W-UI_W)/2);
 var FIELD_W=360, FX=Math.round((W-FIELD_W)/2), FR=FX+FIELD_W, FCX=FX+Math.round(FIELD_W/2);
 var cv=document.getElementById('c'),ctx=cv.getContext('2d');
 var nameIn=document.getElementById('nameIn');
+var acIn1=document.getElementById('acIn1'),acIn2=document.getElementById('acIn2');
 /* ---- how many backing pixels a game pixel gets ----
    Everything here is 15-wide art doubled, so a game pixel is a 2x2 block, and
    on a 640x360 canvas that left the turned ship ONE backing pixel of slack to
@@ -227,7 +233,7 @@ function fit(){
   /* A keyboard only ever takes height. If the WIDTH has changed too, this is
      the phone being turned with the name box open, and the old height must
      not be held onto - it was the other way up. */
-  var typing=(askName===true&&promptMode!=='show'&&lastFreeW>0&&Math.abs(vw-lastFreeW)<2);
+  var typing=(askName===true&&!(promptMode==='acct'&&acDone)&&lastFreeW>0&&Math.abs(vw-lastFreeW)<2);
   if(typing){ if(lastFreeH)vh=Math.max(vh,lastFreeH); }
   else {lastFreeH=vh;lastFreeW=vw;}
   /* no slack margin: the shape already matches this box, so any margin here
@@ -251,7 +257,7 @@ function fit(){
      rounding showed it as a thin blue edge, so it goes. */
   var gx=avW-W*s,gy=avH-H*s;
   cv.style.boxShadow=(gx>6||gy>6)?'':'none';
-  placeNameInput();
+  placeNameInput();placeAcInputs();
 }
 /* Everything that was positioned from W when the page loaded, moved to a new
    W. All the rest of the layout is worked out from W as it is drawn, so it
@@ -796,10 +802,14 @@ function idHash(v){
   for(i=0;i<v.length;i++)h=((h*33)^v.charCodeAt(i))>>>0;
   return h.toString(36);
 }
+/* V2.238: a personal hull belongs to an ACCOUNT now. The server hands it to
+   the account the first time its player signs in on a device that still has
+   their old recovery code saved, and from then on it follows them anywhere
+   they sign in. */
 function shipUnlocked(i){
   var t=SHIP_THEMES[i];
   if(!t||!t.only)return true;
-  return !!playerId&&idHash(playerId)===t.only;
+  return !!acct&&acct.hull===t.k;
 }
 /* Grid positions -> theme indices, so a locked hull simply is not dealt a
    square rather than leaving a hole in the grid. */
@@ -817,8 +827,8 @@ try{var _st=localStorage.getItem('vr_ship');
      The id itself is not loaded until much further down, so it is read
      straight from storage here - this has to happen before the first sprite
      is built, and rebuilding it later from down there crashed the page. */
-  var _pid0=localStorage.getItem('vr_pid')||'';
-  if(SHIP_THEMES[shipTheme].only&&idHash(_pid0)!==SHIP_THEMES[shipTheme].only)shipTheme=1;
+  var _ac0=null;try{_ac0=JSON.parse(localStorage.getItem('vv_acct')||'null');}catch(e2){}
+  if(SHIP_THEMES[shipTheme].only&&!(_ac0&&_ac0.hull===SHIP_THEMES[shipTheme].k))shipTheme=1;
 }catch(e){}
 for(var ti=0;ti<SHIP_THEMES.length;ti++){
   /* no glint declared means the edge is simply part of the wing */
@@ -1542,7 +1552,7 @@ function bulletDmg(){return DMG*upDmg;}
 function pct(m){return Math.round((m-1)*100);}
 
 /* ================= waves ================= */
-var VERSION='V2.235';
+var VERSION='V2.238';
 var MAXWAVE=100;
 /* Difficulty is carried by HP, speed, concurrency and spawn rate rather than
    by ever-longer waves, so a late wave is savage but still finishes. */
@@ -1679,7 +1689,7 @@ function meteorPlan(w){
 var RARITY=[{k:'COMMON',col:'#ffffff'},
             {k:'RARE',col:'#4fa3ff'},
             {k:'ULTRA RARE',col:'#c86bff'},
-            {k:'INSANITY',col:'#ffb03a'}];
+            {k:'VOLATILE',col:'#ffb03a'}];
 var CARDS=3;
 var UPGRADES=[
   {id:'fire',  name:'FIRE RATE', kind:'mult',vals:[5,9,15,25], w:10},
@@ -1708,7 +1718,7 @@ var UPGRADES=[
      More of them at once, arriving faster, tougher, quicker, hitting harder -
      and in return every gem is worth more, and there is simply more to kill,
      which is what the board is ranked on. A rarer card is MORE insanity. */
-  {id:'curse', name:'INSANITY',      kind:'add', vals:[8,14,22,35], w:6},
+  {id:'curse', name:'VOLATILITY',      kind:'add', vals:[8,14,22,35], w:6},
   /* Thorns. Spikes on the hull: whatever rams you hits them first, and
      anything still pressed against you while you are briefly untouchable
      after a hit keeps getting spiked. The first card fits the frame. */
@@ -3030,11 +3040,13 @@ function grActivate(i){
   if(rows[i][0]==='FRAME RATE'){fpsCycle();sfx.pick();}
   else if(rows[i][0]==='FULL SCREEN')toggleFS();
 }
-/* setPage 4: who you are, and how to prove it on another phone. */
+/* setPage 4: your account. V2.238: signing in replaced the name and the
+   recovery code. */
 function pfRows(){
-  return [['PLAYER NAME',playerName||'NOT SET'],
-          ['RECOVERY CODE','SHOW'],
-          ['USE A CODE','']];
+  if(!acct)return [['SIGN IN',''],['CREATE ACCOUNT','']];
+  var r=[['SIGNED IN AS',acct.name],['CHANGE PASSWORD',''],['SIGN OUT','']];
+  if(acct.admin)r.push(['RESET A PASSWORD','']);
+  return r;
 }
 function pfRect(i){
   var h=30,gap=12,n=pfRows().length,tot=n*h+(n-1)*gap;
@@ -3043,11 +3055,16 @@ function pfRect(i){
 /* The card floats over the settings page, so a run paused underneath stays
    exactly where it was. */
 function pfActivate(i){
-  if(i!==0&&i!==1&&i!==2)return;
+  var rows=pfRows();
+  if(i<0||i>=rows.length)return;
+  var lab=rows[i][0];
+  if(lab==='SIGNED IN AS')return;
   sfx.pick();
-  if(i===0)openNamePrompt(true);
-  else if(i===1)openCodeShow();
-  else openCodePrompt();
+  if(lab==='SIGN IN')acOpen('signin',false);
+  else if(lab==='CREATE ACCOUNT')acOpen('create',false);
+  else if(lab==='CHANGE PASSWORD')acOpen('chpass',false);
+  else if(lab==='RESET A PASSWORD')acOpen('reset',false);
+  else if(lab==='SIGN OUT')signOut(true);
 }
 function gpRect(i){
   var h=30,gap=12,n=gpRows().length,ca=gpCapAfter();
@@ -3953,7 +3970,7 @@ var ITEMS=[
      rows:['............','............','...SSSS.....','..SPsSPS....','.SPsPPsPS.KK','.SsPSSPsS.KE','.SSSSSSSSKKK','ssssssssssK.','.KK....KK...','.Kk....Kk...','............','............']}},
   /* V2.224: a crested bronze helmet - more insanity, and with it more XP */
   {id:'brave',     name:'FORTUNE FAVOURS THE BRAVE',r:0,
-   txt:'ADDS 10% INSANITY: MORE, TOUGHER, FASTER ALIENS THAT HIT HARDER - AND MORE XP.',more:'EACH ONE YOU OWN: ANOTHER 10%.',
+   txt:'ADDS 10% VOLATILITY: MORE, TOUGHER, FASTER ALIENS THAT HIT HARDER - AND MORE XP.',more:'EACH ONE YOU OWN: ANOTHER 10%.',
    art:{pal:{R:'#e0474c',r:'#8e1b24',B:'#e0a84a',b:'#9a6424',Y:'#ffe08a',K:'#1a1208'},
      rows:['..RRRRRRRr..','.RRrRRRRrRr.','.....BB.....','...BBBBBb...','..BYBBBBBb..','.BYBBBBBBBb.','.BYKKKBKKKb.','.BBBKKBKKBb.','.BBBBKBKBBb.','.BBB.K.K.Bb.','.bBB.....bb.','..bb.....b..']}},
   /* V2.227: a winged boot. Follows the mod's own rules: with no swiftness
@@ -4081,7 +4098,7 @@ var ITEMS=[
      rows:['..SSSS......','.SSSSSS.....','SSSRRsSS....','SSR...BS....','SS....B.....','.S....B.....','......B.....','......b.....','......B.....','......b.....','.....BBB....','............']}},
   /* V2.229: three arrows climbing, in three stats' colours */
   {id:'statx',     name:'STAT ENTHUSIAST',   r:3,max:1,
-   txt:'A WEAPON UPGRADE THAT LANDS A SECOND STAT ROLLS AGAIN, AT THE SAME ODDS, FOR A THIRD: 25% ON A RARE CARD, 50% ON ULTRA RARE, 75% ON INSANITY.',more:'ONE IS ALL IT TAKES - IT DOES NOT COME UP AGAIN ONCE YOU HAVE IT.',
+   txt:'A WEAPON UPGRADE THAT LANDS A SECOND STAT ROLLS AGAIN, AT THE SAME ODDS, FOR A THIRD: 25% ON A RARE CARD, 50% ON ULTRA RARE, 75% ON VOLATILE.',more:'ONE IS ALL IT TAKES - IT DOES NOT COME UP AGAIN ONCE YOU HAVE IT.',
    art:{pal:{R:'#ff5555',r:'#a82a2a',Y:'#f5f53d',y:'#a8a01a',P:'#c86bff',p:'#6a3a9a'},
      rows:['.....P......','....PPP.....','...PPpPP....','..R..p..Y...','.RRR.p.YYY..','RRrRR.YYyYY.','..r.....y...','..r..P..y...','..r.....y...','..r.....y...','..r.....y...','............']}},
   {id:'attract',   name:'ATTRACTION DEVICE',r:3,
@@ -7114,185 +7131,99 @@ function partStep(pt,dt){
 }
 
 /* ================= players and the leaderboard ================= */
-/* A player is a random id kept in this browser, not an account: no sign-in,
-   no password, nothing to lose. The name and hull ride along with each score
-   so the board can show both. */
-/* The player id IS the recovery code, so it has to be readable off a screen
-   and typed back in without a squint: no 0/O, no 1/l/i, no u. 30 characters,
-   12 long, which is 5.3e17 combinations - nobody is guessing their way onto
-   somebody else's row. Anyone holding the code can post as that player, so it
-   is a 'keep it to yourself' code, not a password. */
-var CODE_ALPHA='23456789abcdefghjkmnpqrstvwxyz';
-var CODE_LEN=12;
-function newCode(){
-  var out='',i,n;
-  for(i=0;i<CODE_LEN;i++){
-    n=Math.floor(Math.random()*CODE_ALPHA.length);
-    if(n>=CODE_ALPHA.length)n=CODE_ALPHA.length-1;
-    out+=CODE_ALPHA.charAt(n);
-  }
-  return out;
+/* V2.238: ACCOUNTS. A player signs in with a name and a password, and the
+   name is the one on the board. Only a signed-in player's runs go on it;
+   anyone can still play as a guest. This replaced the recovery codes, and the
+   board was wiped when it did.
+   The server keeps the password as a salted hash and the game keeps only a
+   random session token, in vv_acct. Signing out forgets the token here and
+   tells the server to forget it too. */
+var playerName='',askName=false,nameEdit=false,nameDraft='',nameCaret=0;
+/* The name card is only Dev Mode's password box now ('dev'); 'acct' means
+   the sign-in card below is up. Both set askName, which is what everything
+   else checks for "a field owns the keyboard". */
+var promptMode='name',codeMsg='',codeBusy=false,codeDone=false;
+var acct=null;      /* {token,name,h,hull,admin} */
+try{acct=JSON.parse(localStorage.getItem('vv_acct')||'null');}catch(e){acct=null;}
+if(!acct||typeof acct.token!=='string'||!/^[0-9a-f]{64}$/.test(acct.token)||!acct.name)acct=null;
+playerName=acct?acct.name:'';
+function saveAcct(){
+  try{if(acct)localStorage.setItem('vv_acct',JSON.stringify(acct));
+      else localStorage.removeItem('vv_acct');}catch(e){}
 }
-/* Forgiving about how it comes back in: any case, with or without the dashes
-   and spaces the card shows it in. */
-function cleanCode(v){
-  return String(v||'').toLowerCase().replace(/[^a-z0-9]/g,'').slice(0,32);
+/* An old recovery code still saved on this device. It is sent along when its
+   player signs in so the account picks up the personal hull it unlocked. */
+function legacyCode(){
+  var c='';try{c=localStorage.getItem('vr_pid')||'';}catch(e){}
+  return /^[a-z0-9]{6,32}$/.test(c)?c:'';
 }
-function codeOk(v){return /^[a-z0-9]{6,32}$/.test(v);}
-/* Shown in groups of four. Reading twelve unbroken characters off a phone and
-   typing them into another one is how people drop a character. */
-function codeFmt(v){
-  var c=String(v||'').toUpperCase(),out='',i;
-  for(i=0;i<c.length;i++){if(i&&i%4===0)out+='-';out+=c.charAt(i);}
-  return out;
-}
-
-var playerId='',playerName='',askName=false,nameEdit=false,nameDraft='',nameCaret=0;
-/* 'name' asks who you are, 'code' takes a code off another device, 'show'
-   just displays yours. All three share the one card and the one input. */
-var promptMode='name',codeMsg='',codeBusy=false;
-try{playerId=localStorage.getItem('vr_pid')||'';}catch(e){}
-/* An id already in storage is kept exactly as it is, whatever format it is in:
-   regenerating one would strand that player's row on the board forever. */
-if(!codeOk(playerId)){
-  playerId=newCode();
-  try{localStorage.setItem('vr_pid',playerId);}catch(e){}
-}
-try{playerName=localStorage.getItem('vr_name')||'';}catch(e){}
-refreshMyH();
-
-/* No underscore: the pixel font has no glyph for it, so a name using one
-   drew as a blank gap on the board. The server stays permissive for older
-   clients; this just stops anyone picking an unrenderable name. */
+/* Names: what the pixel font can draw. Spaces are allowed in the middle - the
+   server closes up runs of them - so this only trims on the way out. */
 function cleanName(v){
-  return String(v||'').toUpperCase().replace(/[^A-Z0-9 .-]/g,'').trim().slice(0,14);
+  return String(v||'').toUpperCase().replace(/[^A-Z0-9 .-]/g,'').replace(/ +/g,' ').trim().slice(0,14);
 }
+function typedName(v){
+  return String(v||'').toUpperCase().replace(/[^A-Z0-9 .-]/g,'').replace(/ +/g,' ').replace(/^ /,'').slice(0,14);
+}
+function acNameOk(n){n=cleanName(n);return n.length>=2&&/[A-Z0-9]/.test(n)&&n!=='ANON'&&n!=='YOU';}
+var AC_PASS_MIN=6;
 /* Puts on a hull by name, if this player is allowed it. */
 function adoptShip(k){
   for(var i=0;i<SHIP_THEMES.length;i++)
-    if(SHIP_THEMES[i].k===k&&shipUnlocked(i)){
-      /* setShipTheme, not a bare assignment: it rebuilds the sprite too.
-         Assigning the index alone left the ship still painted its old colour
-         until the page was reloaded. */
-      setShipTheme(i);return true;}
+    if(SHIP_THEMES[i].k===k&&shipUnlocked(i)){setShipTheme(i);return true;}
   return false;
 }
-function applyCode(code){
-  playerId=code;
-  try{localStorage.setItem('vr_pid',code);}catch(e){}
-  /* switching to a code that does not unlock the hull you are flying puts
-     you back in the default one */
-  if(!shipUnlocked(shipTheme))setShipTheme(1);
-  /* The run held for the board belonged to the id we just left. Kept, it was
-     drawn as a second copy of your row the moment the id changed - the
-     "her name is on the board twice" report. */
-  myRow=null;lbReconciled=false;
-  refreshMyH();
-}
-/* The personal hull a code unlocks, if it unlocks one. */
-function ownHull(){
-  for(var i=0;i<SHIP_THEMES.length;i++)if(SHIP_THEMES[i].only&&shipUnlocked(i))return i;
-  return -1;
-}
-function hullForCode(code){
-  var h=idHash(code);
-  for(var i=0;i<SHIP_THEMES.length;i++)if(SHIP_THEMES[i].only===h)return i;
-  return -1;
-}
-/* What the recovery card shows: a first line, an optional second, and whether
-   the code went through. codeDone swaps RECOVER for a single DONE. */
-var codeMsg2='',codeGood=false,codeDone=false;
-function codeSay(a,b,good){codeMsg=a;codeMsg2=b||'';codeGood=!!good;}
-/* A code is either accepted or it is not. It used to be taken on the spot,
-   whatever it was, and the card then said NO RUNNER WITH THAT CODE YET -
-   which read as a failure when it was a success, and a typo was quietly
-   adopted as your identity. Now the board is asked first, and only a code it
-   knows - a player who has registered, has runs here, or has runs in the old
-   game - is taken on. A code that unlocks a personal hull is always good. */
-function lbRecover(code){
-  if(code===playerId){codeBusy=false;codeSay("THAT'S ALREADY YOUR CODE");return;}
-  var own=hullForCode(code);
-  if(!canFetch()){
-    codeBusy=false;
-    if(own>=0)adoptCode(code,null);else codeSay('NO CONNECTION - TRY AGAIN');
-    return;
-  }
-  codeBusy=true;codeSay('CHECKING...');
+/* One call to the server. cb gets the reply, or null if it never came. */
+function acctCall(body,cb){
+  if(!canFetch()){cb(null);return;}
   var done=false,t=null;
-  function finish(d){
-    if(done)return;
-    done=true;codeBusy=false;
+  function fin(d){
+    if(done)return;done=true;
     if(t!==null&&typeof clearTimeout==='function')clearTimeout(t);
-    if(d&&d.ok&&typeof d.exists==='boolean'){
-      if(d.exists||own>=0)adoptCode(code,d);
-      else{codeSay("THAT CODE DOESN'T EXIST");sfx.back();}
-    }else if(own>=0)adoptCode(code,null);
-    else codeSay('COULD NOT CHECK - TRY AGAIN');
+    cb(d);
   }
   try{
-    if(typeof setTimeout==='function')t=setTimeout(function(){finish(null);},9000);
-    fetch(lbApi(),{method:'POST',headers:{'Content-Type':'application/json'},
-      body:JSON.stringify({check:code})})
-      .then(function(r){return r.json();})
-      .then(finish)
-      .catch(function(){finish(null);});
-  }catch(e){finish(null);}
+    if(typeof setTimeout==='function')t=setTimeout(function(){fin(null);},10000);
+    fetch(lbApi(),{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)})
+      .then(function(r){return r.json();}).then(fin).catch(function(){fin(null);});
+  }catch(e){fin(null);}
 }
-/* Taking the code on. The runs this device had under its old id go with it -
-   the board moves that row onto the code and drops the old one - so
-   recovering never leaves two rows with the same name. */
-function adoptCode(code,d){
-  var from=playerId;
-  applyCode(code);
-  if(d&&d.name){playerName=cleanName(d.name)||playerName;
-    try{localStorage.setItem('vr_name',playerName);}catch(e){}}
-  /* A personal hull wins over whatever the board last saw you fly. */
-  var own=ownHull();
-  if(own>=0)setShipTheme(own);else if(d&&d.ship)adoptShip(d.ship);
-  codeDone=true;
-  if(nameIn){nameIn.blur();nameIn.style.display='none';}
-  codeSay(own>=0?'ACCEPTED - '+SHIP_THEMES[own].k+' HULL UNLOCKED':'CODE ACCEPTED',
-          (d&&d.name&&playerName)?'WELCOME BACK '+playerName:'',true);
-  sfx.open();
-  if(!canFetch())return;
-  try{
-    fetch(lbApi(),{method:'POST',headers:{'Content-Type':'application/json'},
-      body:JSON.stringify({merge:1,id:code,from:from,v:BOARD_ERA})})
-      .then(function(r){return r.json();})
-      .then(function(d2){if(d2&&d2.ok&&d2.rows&&viewingCurrent())lbApply(d2);lbRegister();})
-      .catch(function(){lbRegister();});
-  }catch(e){}
+/* Signed in, or the server just told us more about who we are. */
+function setAcct(token,me){
+  var was=acct?acct.h:'',hadHull=acct?acct.hull:'';
+  acct={token:token,name:String(me.name||''),h:String(me.h||''),hull:String(me.hull||''),admin:!!me.admin};
+  saveAcct();
+  playerName=acct.name;
+  /* a hull that has just come with the account goes straight on */
+  if(acct.hull&&acct.hull!==hadHull)adoptShip(acct.hull);
+  if(acct.h!==was)acctChanged();
 }
-/* Every id tells the board it exists, so a code is good from the moment its
-   player has one - not only once they have finished a run. Once a load, and
-   again whenever the name or the id changes. */
-function lbRegister(){
-  if(!canFetch()||!playerId)return;
-  try{
-    fetch(lbApi(),{method:'POST',headers:{'Content-Type':'application/json'},
-      body:JSON.stringify({register:1,id:playerId,name:playerName||'',
-                           ship:SHIP_THEMES[shipTheme].k})})
-      .then(function(r){return r.json();}).catch(function(){});
-  }catch(e){}
+function signOut(tellServer){
+  if(acct&&tellServer)acctCall({op:'logout',token:acct.token},function(){});
+  acct=null;saveAcct();playerName='';
+  if(!shipUnlocked(shipTheme))setShipTheme(1);
+  acctChanged();
 }
-/* Your own row. The board no longer publishes ids - an id is a recovery code,
-   so a public list of them let anyone post as anyone - it carries the first
-   16 hex characters of the id's SHA-256 instead, and this is ours. */
-var myH='';
-function refreshMyH(){
-  myH='';
-  var id=playerId;
-  try{
-    if(typeof crypto==='undefined'||!crypto.subtle||typeof TextEncoder==='undefined')return;
-    crypto.subtle.digest('SHA-256',new TextEncoder().encode(id)).then(function(buf){
-      if(id!==playerId)return;
-      var a=new Uint8Array(buf),o='',i;
-      for(i=0;i<8;i++)o+=(a[i]<16?'0':'')+a[i].toString(16);
-      myH=o;
-    }).catch(function(){});
-  }catch(e){}
+/* Whose runs these are changed: the held run and the device's best go with it. */
+function acctChanged(){
+  myRow=null;lbReconciled=false;
+  var b=lbBest();best=b&&b.kills?b.kills:0;
+  if(LB.rows&&LB.mode==='live')LB.rows=lbMergeMine(LB.rows.slice());
 }
-function isMine(r){return !!r&&((!!r.id&&r.id===playerId)||(!!r.h&&!!myH&&r.h===myH));}
+/* The server stopped knowing this session - signed out on another device by
+   a password change, or reset by an admin. */
+function acctLost(){if(acct)signOut(false);}
+/* Once a load: is the session still good, and has anything changed. */
+function acctCheck(){
+  if(!acct)return;
+  var tk=acct.token;
+  acctCall({op:'me',token:tk,legacy:legacyCode()},function(d){
+    if(!acct||acct.token!==tk)return;
+    if(d&&d.ok&&d.me)setAcct(tk,d.me);
+    else if(d&&d.error==='signed out')acctLost();
+  });
+}
+function isMine(r){return !!r&&!!acct&&!!r.h&&r.h===acct.h;}
 /* The board's era, deliberately NOT the version string. Cosmetic releases
    and bug fixes keep their scores; a release that changes what the game asks
    of a player starts a fresh table, and the old one stays readable beside it.
@@ -7351,11 +7282,18 @@ var LB={rows:[],mode:'local',busy:false,err:'',scroll:0,era:BOARD_ERA};
    are already on the board, because reconcile only ever CORRECTS a row that
    is on it. Bump LB_GEN only to retire records that cannot be trusted. */
 var LB_GEN='4';   /* 4: records hold kills and a time */
+/* V2.238: one record per account on this device, and one for playing as a
+   guest, in vv_best. A guest's runs are never sent anywhere, and one
+   account's record can never be posted as another's. The old vr_best was
+   written under recovery codes, for a board that has since been wiped. */
+function lbWho(){return acct?acct.h:'guest';}
+function lbBests(){
+  try{var m=JSON.parse(localStorage.getItem('vv_best')||'{}');return (m&&typeof m==='object')?m:{};}
+  catch(e){return {};}
+}
 function lbBest(){
-  try{
-    var b=JSON.parse(localStorage.getItem('vr_best')||'null');
-    return (b&&b.era===BOARD_ERA&&b.gen===LB_GEN)?b:null;
-  }catch(e){return null;}
+  var b=lbBests()[lbWho()];
+  return (b&&b.era===BOARD_ERA&&b.gen===LB_GEN)?b:null;
 }
 /* The hull is stored WITH the run that earned it. Reading the current colour
    instead meant repainting your ship silently recoloured a record set in a
@@ -7363,14 +7301,15 @@ function lbBest(){
 function lbLocalRows(){
   var b=lbBest();
   if(!b)return [];
-  return [{id:playerId,name:playerName||'YOU',kills:b.kills,time:b.time,
+  return [{h:acct?acct.h:'',name:playerName||'YOU',kills:b.kills,time:b.time,
            ship:b.ship||SHIP_THEMES[shipTheme].k}];
 }
 function lbRememberLocal(kills,time){
   var cur=lbBest();
   if(runBeats(kills,time,cur)){
     cur={kills:kills,time:time,ship:SHIP_THEMES[shipTheme].k,era:BOARD_ERA,gen:LB_GEN};
-    try{localStorage.setItem('vr_best',JSON.stringify(cur));}catch(e){}
+    var m=lbBests();m[lbWho()]=cur;
+    try{localStorage.setItem('vv_best',JSON.stringify(m));}catch(e){}
   }
   return cur;
 }
@@ -7386,7 +7325,7 @@ function lbOrder(a,b){return ((b.kills||0)-(a.kills||0))||((b.time||0)-(a.time||
    after a run until something happened to reload it. */
 var myRow=null;
 function lbMergeMine(rows){
-  if(myRow&&myRow.id!==playerId)myRow=null;
+  if(myRow&&(!acct||myRow.h!==acct.h))myRow=null;
   if(!myRow||!rows||!viewingCurrent())return rows;
   var i,at=-1;
   for(i=0;i<rows.length;i++)if(isMine(rows[i])){at=i;break;}
@@ -7479,21 +7418,21 @@ function lbLoad(era){
 function lbSubmit(kills,time){
   if(testRun||probed||devMode)return;      /* the board is for runs anyone could fly */
   lbRememberLocal(kills,time);
-  if(!canFetch())return;
+  if(!acct||!canFetch())return;            /* a guest's run stays on this device */
   /* Show it straight away, but show the BEST run this device knows about,
      not necessarily the one just finished: a worse run must not repaint the
      record that is still standing. */
   var b=lbBest()||{kills:kills,time:time,ship:SHIP_THEMES[shipTheme].k};
-  myRow={id:playerId,name:playerName||'ANON',kills:b.kills,time:b.time,
+  myRow={h:acct.h,name:acct.name,kills:b.kills,time:b.time,
          ship:b.ship||SHIP_THEMES[shipTheme].k,at:Date.now()};
   LB.rows=lbMergeMine(LB.rows?LB.rows.slice():[]);
   lbRefreshSoon();
   try{
     fetch(lbApi(),{method:'POST',headers:{'Content-Type':'application/json'},
-      body:JSON.stringify({id:playerId,name:playerName||'ANON',kills:kills,time:time,
+      body:JSON.stringify({op:'run',token:acct.token,kills:kills,time:time,
                            ship:SHIP_THEMES[shipTheme].k,v:BOARD_ERA})})
       .then(function(r){return r.json();})
-      .then(function(d){if(!lbApply(d))lbFallback();})
+      .then(function(d){if(d&&d.error==='signed out')acctLost();if(!lbApply(d))lbFallback();})
       .catch(function(){lbFallback();});
   }catch(e){lbFallback();}
 }
@@ -7507,7 +7446,7 @@ function lbSubmit(kills,time){
    server that is still refusing does not get hammered once a run per load. */
 var lbReconciled=false;
 function lbReconcile(){
-  if(lbReconciled||testRun||!canFetch()||!playerId)return;
+  if(lbReconciled||testRun||!canFetch()||!acct)return;
   var b=lbBest();
   if(!b||!b.kills)return;
   /* Records written from here on carry the era they were set in; an older one
@@ -7523,7 +7462,7 @@ function lbReconcile(){
   lbReconciled=true;
   try{
     fetch(lbApi(),{method:'POST',headers:{'Content-Type':'application/json'},
-      body:JSON.stringify({id:playerId,name:playerName||'ANON',kills:b.kills,time:b.time,
+      body:JSON.stringify({op:'run',token:acct.token,kills:b.kills,time:b.time,
                            ship:b.ship||SHIP_THEMES[shipTheme].k,
                            v:BOARD_ERA})})
       .then(function(r){return r.json();})
@@ -7653,11 +7592,11 @@ function lbRowRect(i){return {x:LB_X+3,y:lbTop()+i*LB_RH,w:LB_W-6,h:LB_RH};}
 /* The code modes carry a line under the field - a status message, or the
    'do not share it' warning - so the card grows to make room for it rather
    than letting that line land on top of the buttons. */
-function cardTall(){return promptMode==='code'||promptMode==='show'||promptMode==='dev';}
+function cardTall(){return promptMode==='dev';}
 /* Typing raises a keyboard over roughly the bottom half of the phone, so the
    card and its buttons move up out of the way. Nothing is typed on the
    read-only code card, so that one stays where a modal normally sits. */
-function cardTop(){return Math.round(H*(promptMode==='show'?0.30:0.15));}
+function cardTop(){return Math.round(H*0.15);}
 function nameCard(){return {x:UI_X+20,y:cardTop(),w:UI_W-40,h:cardTall()?122:104};}
 function nameFieldRect(){var c=nameCard();return {x:c.x+14,y:c.y+34,w:c.w-28,h:22};}
 function nameBtnTop(){var c=nameCard();return c.y+(cardTall()?86:68);}
@@ -7667,7 +7606,6 @@ function nameLaterRect(){var c=nameCard();
 function nameOkRect(){var c=nameCard(),l=nameLaterRect();
   /* Showing your own code needs one button, not a choice, so it spans - and
      so does the DONE on a code that has just been accepted. */
-  if(promptMode==='show'||(promptMode==='code'&&codeDone))return {x:c.x+14,y:nameBtnTop(),w:c.w-28,h:24};
   return {x:l.x+l.w+10,y:l.y,w:c.w-28-l.w-10,h:24};}
 
 /* one row of the board, shared by the menu and the full screen.
@@ -7813,7 +7751,7 @@ function enterInsanity(){
   if(state!==WIN)return false;
   state=PLAY;MUS.start();
   startWave(MAXWAVE);          /* zero-based, so this is wave 101 */
-  banner='INSANITY';bannerT=2.4;bannerCol='';
+  banner='VOLATILITY';bannerT=2.4;bannerCol='';
   return true;
 }
 function toMenu(){
@@ -7863,17 +7801,7 @@ function placeNameInput(){
 }
 if(nameIn){
   nameIn.addEventListener('input',function(){
-    if(promptMode==='dev'){nameDraft=nameIn.value;if(codeMsg)codeMsg='';return;}
-    if(promptMode==='code'){
-      /* Keep the dashes the player can see in the field, store the raw code. */
-      nameDraft=cleanCode(nameIn.value);
-      var pretty=codeFmt(nameDraft);
-      if(nameIn.value!==pretty)nameIn.value=pretty;
-      if(codeMsg&&!codeBusy)codeSay('');
-      return;
-    }
-    nameDraft=cleanName(nameIn.value);
-    if(nameIn.value!==nameDraft)nameIn.value=nameDraft;
+    nameDraft=nameIn.value;if(codeMsg)codeMsg='';
   });
   nameIn.addEventListener('keydown',function(e){
     /* stopPropagation: the same Enter must not reach the window handler and
@@ -7919,107 +7847,34 @@ function doConfirm(){
 
 /* ================= name card ================= */
 /* Is what is typed good enough for the CONTINUE button to light up? */
-function promptReady(){
-  if(promptMode==='dev')return nameDraft.length>0;
-  if(promptMode==='code')return codeOk(cleanCode(nameDraft));
-  return cleanName(nameDraft).length>0;
-}
-function promptTitle(){
-  if(promptMode==='dev')return 'DEV MODE';
-  if(promptMode==='code')return 'ENTER A RECOVERY CODE';
-  if(promptMode==='show')return 'YOUR RECOVERY CODE';
-  return nameEdit?'CHANGE YOUR NAME':'WHO ARE YOU';
-}
-function promptSub(){
-  if(promptMode==='dev')return 'ENTER THE PASSWORD';
-  if(promptMode==='code')return 'TAKES BACK YOUR RUNS AND NAME';
-  /* 185px, not 221. The card is 216 wide and this line was the only prompt
-     string longer than it - it hung off BOTH edges of its own card, over the
-     border and onto the dimmed menu behind. Every other title and subtitle
-     fits with room to spare; this one had been written without checking. */
-  if(promptMode==='show')return 'KEEP THIS - IT GETS YOU BACK IN';
-  return 'YOUR NAME ON THE LEADERBOARD';
-}
+function promptReady(){return nameDraft.length>0;}
 function drawNameCard(){
+  if(promptMode==='acct'){drawAcctCard();return;}
   ctx.fillStyle='rgba(3,5,12,0.82)';ctx.fillRect(0,0,W,H);
-  var c=nameCard();panel(c,promptMode==='show'?'#ffd34d':'#4fa3ff');
-  txt(promptTitle(),W/2,c.y+10,promptMode==='show'?'#ffd34d':'#8fe9ff',true);
-  txt(promptSub(),W/2,c.y+22,'#3f6490',true);
+  var c=nameCard();panel(c,'#4fa3ff');
+  txt('DEV MODE',W/2,c.y+10,'#8fe9ff',true);
+  txt('ENTER THE PASSWORD',W/2,c.y+22,'#3f6490',true);
   var f=nameFieldRect(),ty=f.y+Math.round((f.h-FH)/2);
-
-  if(promptMode==='code'&&codeDone){
-    /* Accepted: the code in the field, what it brought back, and DONE. */
-    ctx.fillStyle='#070b16';ctx.fillRect(f.x,f.y,f.w,f.h);
-    ctx.fillStyle='#2f6b2a';
-    ctx.fillRect(f.x,f.y,f.w,1);ctx.fillRect(f.x,f.y+f.h-1,f.w,1);
-    ctx.fillRect(f.x,f.y,1,f.h);ctx.fillRect(f.x+f.w-1,f.y,1,f.h);
-    txt(codeFmt(playerId),W/2,ty,'#ffffff',true);
-    txt(codeMsg,W/2,f.y+f.h+6,'#7dff8a',true);
-    if(codeMsg2)txt(codeMsg2,W/2,f.y+f.h+17,'#ffe066',true);
-    var ok2=nameOkRect();
-    panel(ok2,'#4fc01f');
-    txt('DONE',ok2.x+Math.round(ok2.w/2),ok2.y+Math.round((ok2.h-FH)/2),'#b9ffa8',true);
-    return;
-  }
-  if(promptMode==='show'){
-    /* Nothing to type: the code is just read off the card. */
-    ctx.fillStyle='#070b16';ctx.fillRect(f.x,f.y,f.w,f.h);
-    ctx.fillStyle='#5e4a0b';
-    ctx.fillRect(f.x,f.y,f.w,1);ctx.fillRect(f.x,f.y+f.h-1,f.w,1);
-    ctx.fillRect(f.x,f.y,1,f.h);ctx.fillRect(f.x+f.w-1,f.y,1,f.h);
-    txt(codeFmt(playerId),W/2,ty,'#ffe066',true);
-    txt('DO NOT SHARE IT',W/2,f.y+f.h+6,'#3f6490',true);
-    var done=nameOkRect();
-    panel(done,'#4fc01f');
-    txt('DONE',done.x+Math.round(done.w/2),
-        done.y+Math.round((done.h-FH)/2),'#b9ffa8',true);
-    return;
-  }
-
   ctx.fillStyle='#070b16';ctx.fillRect(f.x,f.y,f.w,f.h);
   ctx.fillStyle='#24405f';
   ctx.fillRect(f.x,f.y,f.w,1);ctx.fillRect(f.x,f.y+f.h-1,f.w,1);
   ctx.fillRect(f.x,f.y,1,f.h);ctx.fillRect(f.x+f.w-1,f.y,1,f.h);
-  var shown=(promptMode==='code')?codeFmt(cleanCode(nameDraft)):
-            (promptMode==='dev'?new Array(Math.min(nameDraft.length,Math.floor((f.w-16)/FADV))+1).join('*'):nameDraft);
+  var shown=new Array(Math.min(nameDraft.length,Math.floor((f.w-16)/FADV))+1).join('*');
   if(shown)txt(shown,f.x+7,ty,'#ffffff');
-  else txt(promptMode==='code'?'TAP TO TYPE THE CODE':(promptMode==='dev'?'TAP TO TYPE THE PASSWORD':'TAP TO TYPE'),
-           f.x+7,ty,'#2e3f58');
+  else txt('TAP TO TYPE THE PASSWORD',f.x+7,ty,'#2e3f58');
   if(Math.floor(gameT*2)%2===0){                     /* caret */
     ctx.fillStyle='#8fe9ff';
     ctx.fillRect(f.x+7+txtW(shown)+(shown?1:0),ty-1,1,FH+2);
   }
-  if((promptMode==='code'||promptMode==='dev')&&codeMsg)
-    txt(codeMsg,W/2,f.y+f.h+6,codeBusy?'#3f6490':(promptMode==='code'?'#ff9a9a':'#ffe066'),true);
+  if(codeMsg)txt(codeMsg,W/2,f.y+f.h+6,'#ffe066',true);
   var ok=nameOkRect(),later=nameLaterRect(),can=promptReady();
   panel(later,'#3f6490');
-  txt((promptMode==='code'||promptMode==='dev'||nameEdit)?'CANCEL':'LATER',later.x+Math.round(later.w/2),
-      later.y+Math.round((later.h-FH)/2),'#9fd8ff',true);
+  txt('CANCEL',later.x+Math.round(later.w/2),later.y+Math.round((later.h-FH)/2),'#9fd8ff',true);
   panel(ok,can?'#4fc01f':'#2b3340');
-  txt(promptMode==='code'?'RECOVER':(promptMode==='dev'?'UNLOCK':'CONTINUE'),ok.x+Math.round(ok.w/2),
-      ok.y+Math.round((ok.h-FH)/2),can?'#b9ffa8':'#4a5260',true);
-}
-function openNamePrompt(edit){
-  promptMode='name';codeMsg='';codeBusy=false;
-  askName=true;nameEdit=!!edit;nameDraft=playerName||'';
-  if(nameIn){nameIn.value=nameDraft;nameIn.setAttribute('maxlength','14');
-    placeNameInput();nameIn.style.display='block';
-    try{nameIn.focus({preventScroll:true});}catch(e){try{nameIn.focus();}catch(e2){}}}
-}
-function openCodePrompt(){
-  promptMode='code';codeSay('');codeBusy=false;codeDone=false;
-  askName=true;nameEdit=true;nameDraft='';
-  /* 32 raw characters plus the dashes the field shows them in. */
-  if(nameIn){nameIn.value='';nameIn.setAttribute('maxlength','40');
-    placeNameInput();nameIn.style.display='block';
-    try{nameIn.focus({preventScroll:true});}catch(e){try{nameIn.focus();}catch(e2){}}}
-}
-function openCodeShow(){
-  promptMode='show';codeMsg='';codeBusy=false;
-  askName=true;nameEdit=true;nameDraft='';
-  if(nameIn){nameIn.blur();nameIn.style.display='none';}
+  txt('UNLOCK',ok.x+Math.round(ok.w/2),ok.y+Math.round((ok.h-FH)/2),can?'#b9ffa8':'#4a5260',true);
 }
 function closeNamePrompt(save){
+  if(promptMode==='acct'){acClose();return;}
   if(save&&promptMode==='dev'){
     if(!devCheck(nameDraft)){
       /* stays open, cleared, for another go */
@@ -8028,25 +7883,245 @@ function closeNamePrompt(save){
     }
     setDev(true);sfx.open();
   }
-  if(save&&promptMode==='code'){
-    /* Stays open: the answer comes back from the board a moment later and is
-       drawn on this card, so closing here would hide it. */
-    var c=cleanCode(nameDraft);
-    if(codeOk(c))lbRecover(c);
-    return;
-  }
-  if(save&&promptMode==='name'){
-    var n=cleanName(nameDraft);
-    if(n){playerName=n;try{localStorage.setItem('vr_name',n);}catch(e){}lbRegister();}
-  }
   var wasDev=(promptMode==='dev');
-  askName=false;promptMode='name';codeSay('');codeBusy=false;codeDone=false;
+  askName=false;promptMode='name';codeMsg='';codeBusy=false;codeDone=false;
   if(nameIn){nameIn.blur();nameIn.style.display='none';
     nameIn.setAttribute('maxlength','14');
     nameIn.setAttribute('type','text');nameIn.setAttribute('autocapitalize','characters');
     if(wasDev){nameIn.value='';nameDraft='';}}       /* never leave a password lying in the field */
   fit();                       /* keyboard gone: measure the real viewport again */
 }
+
+/* ================= the sign-in card (V2.238) ================= */
+/* One card for signing in, making an account, changing a password and - for
+   an admin - resetting someone else's. Two real inputs sit invisibly over the
+   two drawn fields, so a phone raises its own keyboard (and a password
+   manager can fill them) while the canvas draws everything in the game's
+   font. */
+var acMode='',acA='',acB='',acMsg='',acBusy=false,acDone=false,acLines=[],acTemp='',acFirst=false;
+function acHasB(){return acMode!=='reset';}
+function acSwitchable(){return acMode==='signin'||acMode==='create';}
+function acAisPass(){return acMode==='chpass';}
+/* High on the screen: on a phone the keyboard takes the bottom half. */
+function acCard(){
+  var h=acDone?(acMode==='reset'?118:104):(acMode==='reset'?104:(acSwitchable()?146:128));
+  return {x:UI_X+20,y:Math.max(6,Math.round(H*0.06)),w:UI_W-40,h:h};
+}
+function acFieldA(){var c=acCard();return {x:c.x+14,y:c.y+33,w:c.w-28,h:20};}
+function acFieldB(){var c=acCard();return {x:c.x+14,y:c.y+59,w:c.w-28,h:20};}
+function acMsgY(){var c=acCard();return c.y+(acHasB()?85:59);}
+function acBtnY(){var c=acCard();
+  if(acDone)return c.y+(acMode==='reset'?86:72);
+  return c.y+(acHasB()?97:71);}
+function acCancelRect(){var c=acCard();return {x:c.x+14,y:acBtnY(),w:Math.round((c.w-38)/2),h:22};}
+function acOkRect(){var c=acCard(),l=acCancelRect();
+  if(acDone)return {x:c.x+14,y:acBtnY(),w:c.w-28,h:22};
+  return {x:l.x+l.w+10,y:l.y,w:c.w-28-l.w-10,h:22};}
+function acSwitchRect(){var c=acCard();return {x:c.x+14,y:c.y+125,w:c.w-28,h:15};}
+function acTitle(){return {signin:'SIGN IN',create:'CREATE ACCOUNT',chpass:'CHANGE PASSWORD',reset:'RESET A PASSWORD'}[acMode]||'';}
+function acSub(){
+  if(acMode==='signin')return 'PUT YOUR RUNS ON THE LEADERBOARD';
+  if(acMode==='create')return 'YOUR NAME IS WHAT THE BOARD SHOWS';
+  if(acMode==='chpass')return acct?acct.name:'';
+  return 'FOR A PLAYER WHO FORGOT THEIRS';
+}
+function acPlaceholder(b){
+  if(acMode==='chpass')return b?'NEW PASSWORD':'CURRENT PASSWORD';
+  return b?'PASSWORD':'NAME';
+}
+function acOkLabel(){return {signin:'SIGN IN',create:'CREATE',chpass:'CHANGE',reset:'RESET'}[acMode]||'OK';}
+function acReady(){
+  if(acBusy||acDone)return false;
+  if(acMode==='signin')return cleanName(acA).length>=2&&acB.length>0;
+  if(acMode==='create')return acNameOk(acA)&&acB.length>=AC_PASS_MIN;
+  if(acMode==='chpass')return acA.length>0&&acB.length>=AC_PASS_MIN;
+  if(acMode==='reset')return cleanName(acA).length>=2;
+  return false;
+}
+/* the grey line under the fields when there is nothing else to say */
+function acHint(){
+  if((acMode==='create'||acMode==='chpass')&&acB.length>0&&acB.length<AC_PASS_MIN)return 'PASSWORD NEEDS 6+ CHARACTERS';
+  if(acMode==='create'&&acA&&!acNameOk(acA))return 'NAME NEEDS 2+ LETTERS OR NUMBERS';
+  if(acMode==='create')return "DON'T REUSE ANOTHER PASSWORD";
+  return '';
+}
+function acOpen(mode,first){
+  acMode=mode;acFirst=!!first;acA='';acB='';acMsg='';acBusy=false;acDone=false;acLines=[];acTemp='';
+  askName=true;promptMode='acct';
+  if(acIn1){acIn1.value='';
+    acIn1.setAttribute('type',acAisPass()?'password':'text');
+    acIn1.setAttribute('maxlength',acAisPass()?'64':'14');
+    acIn1.setAttribute('autocapitalize',acAisPass()?'off':'characters');
+    acIn1.setAttribute('autocomplete',acAisPass()?'current-password':(acMode==='reset'?'off':'username'));
+    acIn1.style.display='block';}
+  if(acIn2){acIn2.value='';
+    acIn2.setAttribute('autocomplete',acMode==='signin'?'current-password':'new-password');
+    acIn2.style.display=acHasB()?'block':'none';}
+  acFocus(1);
+}
+function placeAcInputs(){
+  if(promptMode!=='acct'||!askName||!cv)return;
+  var r=cv.getBoundingClientRect(),sc=r.width/W;
+  function put(el,f){
+    if(!el)return;
+    el.style.left=(r.left+f.x*sc)+'px';el.style.top=(r.top+f.y*sc)+'px';
+    el.style.width=(f.w*sc)+'px';el.style.height=(f.h*sc)+'px';
+  }
+  put(acIn1,acFieldA());
+  if(acHasB())put(acIn2,acFieldB());
+}
+function acFocus(n){
+  var el=(n===2)?acIn2:acIn1;
+  if(!el||acDone)return;
+  placeAcInputs();
+  try{el.focus({preventScroll:true});}catch(e){try{el.focus();}catch(e2){}}
+}
+function acHideInputs(){
+  var a=[acIn1,acIn2],i;
+  for(i=0;i<a.length;i++)if(a[i]){a[i].blur();a[i].style.display='none';a[i].value='';}
+}
+function acClose(){
+  acHideInputs();                    /* never leave a password lying in a field */
+  acMode='';acA='';acB='';acBusy=false;acDone=false;acMsg='';acTemp='';
+  askName=false;promptMode='name';
+  fit();                             /* keyboard gone: measure the real viewport again */
+}
+function acDoneWith(lines){
+  acDone=true;acLines=lines;acMsg='';acA='';acB='';
+  acHideInputs();fit();
+}
+function acErr(d){
+  if(!d)return 'NO CONNECTION - TRY AGAIN';
+  var e=d.error;
+  if(e==='taken')return 'THAT NAME IS TAKEN';
+  if(e==='bad name')return 'NAME NEEDS 2+ LETTERS OR NUMBERS';
+  if(e==='bad pass')return 'PASSWORD NEEDS 6+ CHARACTERS';
+  if(e==='no such player')return 'NO PLAYER WITH THAT NAME';
+  if(e==='wrong password'){
+    if(acMode==='signin'&&typeof d.left==='number')
+      return d.left>0?('WRONG PASSWORD - '+d.left+(d.left===1?' TRY LEFT':' TRIES LEFT')):'TOO MANY TRIES - LOCKED 15 MIN';
+    return 'WRONG PASSWORD';
+  }
+  if(e==='locked')return 'LOCKED FOR '+(d.mins||15)+' MIN - TOO MANY TRIES';
+  if(e==='not allowed')return 'ONLY AN ADMIN CAN DO THAT';
+  return 'SOMETHING WENT WRONG - TRY AGAIN';
+}
+function acSubmit(){
+  if(!acReady())return;
+  var mode=acMode,body;
+  acBusy=true;
+  acMsg=(mode==='signin')?'SIGNING IN...':(mode==='create'?'MAKING YOUR ACCOUNT...':'ONE MOMENT...');
+  if(mode==='signin')body={op:'login',name:cleanName(acA),pass:acB,legacy:legacyCode()};
+  else if(mode==='create')body={op:'register',name:cleanName(acA),pass:acB,legacy:legacyCode()};
+  else if(mode==='chpass')body={op:'password',token:acct?acct.token:'',old:acA,pass:acB};
+  else body={op:'reset',token:acct?acct.token:'',name:cleanName(acA)};
+  acctCall(body,function(d){
+    if(acMode!==mode||!acBusy)return;     /* closed while it was in flight */
+    acBusy=false;
+    if(d&&d.ok){
+      if(mode==='signin'||mode==='create'){
+        setAcct(d.token,d.me||{});
+        acDoneWith(['SIGNED IN AS '+acct.name].concat(acct.hull?[acct.hull+' HULL UNLOCKED']:[]));
+        lbLoad();
+      }else if(mode==='chpass')acDoneWith(['PASSWORD CHANGED','ANY OTHER DEVICE IS SIGNED OUT']);
+      else{acTemp=String(d.temp||'');acDoneWith(['GIVE THIS TO '+String(d.name||''),'THEY CHANGE IT IN PROFILE']);}
+      sfx.open();
+      return;
+    }
+    /* this session is no longer good: out, and the profile page says SIGN IN */
+    if(d&&d.error==='signed out'){acClose();acctLost();sfx.back();return;}
+    acMsg=acErr(d);sfx.back();
+    if(mode==='signin'&&d&&d.error==='wrong password'){acB='';if(acIn2)acIn2.value='';acFocus(2);}
+  });
+}
+if(acIn1){
+  acIn1.addEventListener('input',function(){
+    if(acAisPass())acA=acIn1.value;
+    else{acA=typedName(acIn1.value);if(acIn1.value!==acA)acIn1.value=acA;}
+    if(!acBusy)acMsg='';
+  });
+}
+if(acIn2)acIn2.addEventListener('input',function(){acB=acIn2.value;if(!acBusy)acMsg='';});
+/* Enter moves from the name to the password, and from the password submits.
+   stopPropagation: the same key must not reach the game behind the card. */
+function acKey(e,n){
+  if(e.key==='Enter'){
+    e.preventDefault();e.stopPropagation();
+    if(n===1&&acHasB()&&!acB){acFocus(2);return;}
+    if(acReady())acSubmit();else if(n===1&&acHasB())acFocus(2);
+  }else if(e.key==='Escape'){e.preventDefault();e.stopPropagation();acClose();}
+}
+if(acIn1)acIn1.addEventListener('keydown',function(e){acKey(e,1);});
+if(acIn2)acIn2.addEventListener('keydown',function(e){acKey(e,2);});
+function acTap(mx,my){
+  if(acDone){if(inRect(acOkRect(),mx,my)){sfx.pick();acClose();}return;}
+  if(inRect(acFieldA(),mx,my)){acFocus(1);return;}
+  if(acHasB()&&inRect(acFieldB(),mx,my)){acFocus(2);return;}
+  if(inRect(acOkRect(),mx,my)){if(acReady()){sfx.pick();acSubmit();}return;}
+  if(inRect(acCancelRect(),mx,my)){sfx.pick();acClose();return;}
+  if(acSwitchable()&&!acBusy&&inRect(acSwitchRect(),mx,my)){
+    /* the name typed so far comes across */
+    var keep=acA;sfx.pick();
+    acOpen(acMode==='signin'?'create':'signin',acFirst);
+    acA=keep;if(acIn1)acIn1.value=keep;
+    return;
+  }
+}
+function acDrawField(f,val,isPass,ph,focused){
+  ctx.fillStyle='#070b16';ctx.fillRect(f.x,f.y,f.w,f.h);
+  ctx.fillStyle=focused?'#3d6c9c':'#24405f';
+  ctx.fillRect(f.x,f.y,f.w,1);ctx.fillRect(f.x,f.y+f.h-1,f.w,1);
+  ctx.fillRect(f.x,f.y,1,f.h);ctx.fillRect(f.x+f.w-1,f.y,1,f.h);
+  var ty=f.y+Math.round((f.h-FH)/2);
+  var shown=isPass?new Array(Math.min(val.length,Math.floor((f.w-16)/FADV))+1).join('*'):val;
+  if(shown)txt(shown,f.x+7,ty,'#ffffff');
+  else txt(ph,f.x+7,ty,'#2e3f58');
+  if(focused&&Math.floor(gameT*2)%2===0){
+    ctx.fillStyle='#8fe9ff';
+    ctx.fillRect(f.x+7+txtW(shown)+(shown?1:0),ty-1,1,FH+2);
+  }
+}
+function drawAcctCard(){
+  ctx.fillStyle='rgba(3,5,12,0.82)';ctx.fillRect(0,0,W,H);
+  var c=acCard(),i;
+  panel(c,'#4fa3ff');
+  txt(acTitle(),W/2,c.y+9,'#8fe9ff',true);
+  txt(acSub(),W/2,c.y+21,'#3f6490',true);
+  if(acDone){
+    var y=c.y+36;
+    if(acMode==='reset'){
+      var f=acFieldA();
+      ctx.fillStyle='#070b16';ctx.fillRect(f.x,f.y,f.w,f.h);
+      ctx.fillStyle='#5e4a0b';
+      ctx.fillRect(f.x,f.y,f.w,1);ctx.fillRect(f.x,f.y+f.h-1,f.w,1);
+      ctx.fillRect(f.x,f.y,1,f.h);ctx.fillRect(f.x+f.w-1,f.y,1,f.h);
+      txt(acTemp,W/2,f.y+Math.round((f.h-FH)/2),'#ffe066',true);
+      y=f.y+f.h+7;
+    }
+    for(i=0;i<acLines.length;i++)txt(acLines[i],W/2,y+i*12,i===0?'#7dff8a':'#ffe066',true);
+    var dn=acOkRect();
+    panel(dn,'#4fc01f');
+    txt('DONE',dn.x+Math.round(dn.w/2),dn.y+Math.round((dn.h-FH)/2),'#b9ffa8',true);
+    return;
+  }
+  var foc=(typeof document!=='undefined')?document.activeElement:null;
+  acDrawField(acFieldA(),acA,acAisPass(),acPlaceholder(0),foc===acIn1);
+  if(acHasB())acDrawField(acFieldB(),acB,true,acPlaceholder(1),foc===acIn2);
+  var m=acMsg,mc=acBusy?'#5f8ab8':'#ff9a9a';
+  if(!m){m=acHint();mc='#3f6490';}
+  if(m)txt(m,W/2,acMsgY(),mc,true);
+  var ok=acOkRect(),cn=acCancelRect(),can=acReady();
+  panel(cn,'#3f6490');
+  txt(acFirst?'LATER':'CANCEL',cn.x+Math.round(cn.w/2),cn.y+Math.round((cn.h-FH)/2),'#9fd8ff',true);
+  panel(ok,can?'#4fc01f':'#2b3340');
+  txt(acOkLabel(),ok.x+Math.round(ok.w/2),ok.y+Math.round((ok.h-FH)/2),can?'#b9ffa8':'#4a5260',true);
+  if(acSwitchable()){
+    var sr=acSwitchRect(),hov=hasMouse()&&inRect(sr,hovX,hovY);
+    txt(acMode==='signin'?'NO ACCOUNT? CREATE ONE':'HAVE AN ACCOUNT? SIGN IN',W/2,sr.y+4,hov?'#bfe3ff':'#4fa3ff',true);
+  }
+}
+/* the menu's footer line doubles as the way in while signed out */
+function menuFootRect(){return {x:Math.round(W/2)-100,y:H-29,w:200,h:16};}
 
 /* ================= full leaderboard ================= */
 /* Two tabs across the top of the full board: the live table, and the frozen
@@ -8165,9 +8240,9 @@ window.addEventListener('keydown',function(e){
   /* A and D steer the ship, so the game used to swallow them before the name
      field ever saw them: typing an A did nothing. While the field is up the
      game takes no keys at all. */
-  if(askName&&(promptMode==='show'||(promptMode==='code'&&codeDone))){
+  if(askName&&promptMode==='acct'&&acDone){
     var sk=e.key.toLowerCase();
-    if(sk==='escape'||sk==='enter'||sk===' '){e.preventDefault();closeNamePrompt(false);}
+    if(sk==='escape'||sk==='enter'||sk===' '){e.preventDefault();acClose();}
     return;
   }
   if(askName||(nameIn&&e.target===nameIn))return;
@@ -8527,11 +8602,7 @@ function down(e){
   /* the items under the mods open the items page */
   if(panesShown()&&!autoPlay&&inRect(itemsPaneRect(),mx,my)){openItemsPage();return;}
   if(askName){
-    if(promptMode==='show'||(promptMode==='code'&&codeDone)){
-      /* One button: read it and dismiss. */
-      if(inRect(nameOkRect(),mx,my)){sfx.pick();closeNamePrompt(false);}
-      return;
-    }
+    if(promptMode==='acct'){acTap(mx,my);return;}
     if(inRect(nameFieldRect(),mx,my)){
       if(nameIn){placeNameInput();try{nameIn.focus();}catch(e){}}
       return;
@@ -8664,6 +8735,7 @@ function down(e){
     return;
   }
   if(state===MENU){
+    if(!acct&&inRect(menuFootRect(),mx,my)){sfx.open();acOpen('signin',false);return;}
     if(inRect(lbPanel(),mx,my)){pressed(lbPanel());sfx.open();LB.scroll=0;state=BOARD;lbLoad();return;}
     /* The whole left panel IS the way in. It used to find the SPACESHIP button
        by label and press it for you; that button is gone, so it opens the page
@@ -10911,7 +10983,7 @@ function update(dt){
     else if(bossesDown())openInsanity();
   }
   /* the INSANITY banner, once whatever banner the last kill raised is done */
-  if(insPend&&bannerT<=0){insPend=false;banner='INSANITY';bannerT=2.4;bannerCol='';sfx.win();}
+  if(insPend&&bannerT<=0){insPend=false;banner='VOLATILITY';bannerT=2.4;bannerCol='';sfx.win();}
   /* the boss clock: the ten on their set times, then one every
      BOSS_INS_EVERY once insanity is open. Two at once is allowed. */
   if(bossSeen<BOSS_TIMES.length){if(runT>=BOSS_TIMES[bossSeen])sendBoss();}
@@ -12578,7 +12650,7 @@ function loBoxRect(pane,i){
 }
 var MOD_SHORT={fire:'FIRE',dmg:'DAMAGE',luck:'LUCK',crit:'CRIT',critd:'CRIT DMG',xp:'XP GAIN',
                pick:'PICKUP',thrust:'THRUSTER',hull:'HULL',field:'FIELD',
-               curse:'INSANITY',frame:'FRAME',pierce:'PIERCE',size:'SIZE',swift:'SWIFT'};
+               curse:'VOLATILE',frame:'FRAME',pierce:'PIERCE',size:'SIZE',swift:'SWIFT'};
 function modValue(id){
   if(id==='fire')return pctTxt(upFire);
   if(id==='dmg')return upDmg.toFixed(2)+'X';
@@ -12796,13 +12868,15 @@ function cardSerrate(rc,t,col,hi){
    out to nothing. Drawn one offset at a time, outermost loop, so the alpha is
    set nineteen times a card instead of once per pixel.
    boost>1 is the insanity card: brighter, wider, and sweeping more often. */
-function cardShine(rc,t,boost){
+/* V2.237: the volatile card's glint is red rather than white. */
+var SHINE_VOL='#ff2a2a';
+function cardShine(rc,t,boost,col){
   var k=boost||1,cycle=(k>1)?1.5:2.6,p=(t%cycle)/1.0;
   if(p>1)return;                      /* resting between sweeps */
   var a0=ctx.globalAlpha;
   ctx.save();
   ctx.beginPath();ctx.rect(rc.x+1,rc.y+1,rc.w-2,rc.h-2);ctx.clip();
-  ctx.fillStyle='#ffffff';
+  ctx.fillStyle=col||'#ffffff';
   var lead=rc.x-rc.h+(rc.w+rc.h)*p,half=(k>1)?10:8,peak=(k>1)?0.62:0.40,d,y,f,a;
   for(d=-half;d<=half;d++){
     f=1-Math.abs(d)/(half+1);f=f*f*f;
@@ -12866,12 +12940,14 @@ function drawCardFace(rc0,c,i,ce){
   ctx.fillStyle='#0a0f1c';ctx.fillRect(rc.x,rc.y,rc.w,rc.h);
   /* luT, not gameT+i: every glint starts together when the screen opens
      and crosses in step, however many of them there are */
-  if(c.r>=2)cardShine(rc,luT,c.r===3?1.7:1);
+  if(c.r>=2)cardShine(rc,luT,c.r===3?1.7:1,c.r===3?SHINE_VOL:null);
   ctx.fillStyle=R.col;
   ctx.fillRect(rc.x,rc.y,rc.w,1);ctx.fillRect(rc.x,rc.y+rc.h-1,rc.w,1);
   ctx.fillRect(rc.x,rc.y,1,rc.h);ctx.fillRect(rc.x+rc.w-1,rc.y,1,rc.h);
   ctx.fillRect(rc.x,rc.y,5,rc.h);
-  if(c.r===3)cardSerrate(rc,gameT+i*1.7,R.col,'#fff3c4');  /* insanity only */
+  /* V2.237: the volatile card's spiked sides are gone - its edges are the
+     same plain frame as every other card, and the red glint marks it out.
+     cardSerrate is left in place, unused. */
   /* Every mod card is headed NAME MOD, and the first of each kind says
      INSTALL where the rest say what they add - that one fits the mod into a
      slot as well as giving its step. A weapon card is headed with the
@@ -13443,6 +13519,13 @@ var ROWSTYLE={
   'MAIN MENU':    {c:'#19d0c8',t:'#9ff4ee',i:IC_HOME},
   'RETREAT':      {c:'#ff8a2b',t:'#ffc690',i:IC_FLAG},
   'PLAYER NAME':  {c:'#4fa3ff',t:'#bfe3ff',i:IC_EYE},
+  /* V2.238: the account rows */
+  'SIGNED IN AS': {c:'#4fa3ff',t:'#bfe3ff',i:IC_EYE},
+  'SIGN IN':      {c:'#4fc01f',t:'#b9ffa8',i:IC_PLAY},
+  'CREATE ACCOUNT':{c:'#c86bff',t:'#e6b3ff',i:IC_KEY},
+  'CHANGE PASSWORD':{c:'#ffd34d',t:'#fff3c4',i:IC_KEY},
+  'SIGN OUT':     {c:'#e03b3b',t:'#ff9a9a',i:IC_X},
+  'RESET A PASSWORD':{c:'#ff8a2b',t:'#ffc690',i:IC_KEY},
   'PROFILE':      {c:'#19d0c8',t:'#9ff4ee',i:IC_EYE},
   /* Red. Nothing it sits beside is red - MOUSE STEER above it is cyan - and
      the two other reds in the interface, RESTART RUN and the menu's SETTINGS,
@@ -13569,7 +13652,7 @@ function tutPanes(){
    play is in here: anything they will find out by playing is left out. */
 function tutSteps(){var pc=hasMouse(),fs=fsApi();return [
   ['THE AIM',['SURVIVE AS LONG AS YOU CAN AND KILL AS MANY ALIENS AS YOU CAN. YOUR KILLS ARE YOUR SCORE.',
-    'EVERY LEVEL LETS YOU UPGRADE YOUR SHIP. TEN BOSSES ARRIVE DURING THE RUN - KILL THEM ALL AND INSANITY BEGINS, WHERE IT ONLY GETS HARDER.',
+    'EVERY LEVEL LETS YOU UPGRADE YOUR SHIP. TEN BOSSES ARRIVE DURING THE RUN - KILL THEM ALL AND VOLATILITY BEGINS, WHERE IT ONLY GETS HARDER.',
     'THIS TOUR SHOWS YOU EVERYTHING ON THE SCREEN.'],null,{w:300}],
   ['PILOTING',pc
     ?['THIS IS YOUR SHIP. FLY WITH W A S D OR THE ARROW KEYS.',
@@ -13589,7 +13672,7 @@ function tutSteps(){var pc=hasMouse(),fs=fsApi();return [
     'xp',{pref:['left','right','above'],w:230}],
   ['THE CLOCK AND BOSSES',['THE CLOCK SHOWS HOW LONG YOU HAVE LASTED.',
     'TEN BOSSES ARRIVE AT SET TIMES, FROM '+clockTxt(BOSS_TIMES[0])+' TO '+clockTxt(BOSS_TIMES[BOSS_TIMES.length-1])+', AND STAY UNTIL YOU KILL THEM. A BOSS HITS FOR '+BOSS_HIT+' - MORE THAN A NEW HULL CAN TAKE.',
-    'EACH ONE YOU KILL REPAIRS YOUR HULL AND BRINGS A NEW KIND OF ALIEN. KILL ALL TEN AND INSANITY BEGINS.'],
+    'EACH ONE YOU KILL REPAIRS YOUR HULL AND BRINGS A NEW KIND OF ALIEN. KILL ALL TEN AND VOLATILITY BEGINS.'],
     'clock',{pref:['below'],w:270}],
   ['SURGES',['SOMETIMES A KILL DROPS A SURGE: A POWER-UP SUCH AS DOUBLE XP, MORE DAMAGE, A HULL REPAIR OR A FEW SECONDS OF INVULNERABILITY.',
     'FLY OVER ONE TO USE IT. SURGES WAIT WHERE THEY DROPPED AND SHOW ON THE MAP, SO YOU CAN SAVE ONE FOR LATER.'],
@@ -13612,7 +13695,7 @@ function tutSteps(){var pc=hasMouse(),fs=fsApi();return [
     'gear',{pref:['left','below'],w:230}],
   ['LEVELING UP',['EVERY LEVEL PAUSES THE GAME AND DEALS YOU '+CARDS+' CARDS. '+(pc?'CLICK ONE, OR PRESS 1, 2 OR 3.':'TAP ONE TO TAKE IT.'),
     'THE FIRST CARD FOR A WEAPON OR MOD YOU DO NOT HAVE INSTALLS IT. AFTER THAT, ITS CARDS UPGRADE IT.',
-    [['WHITE',RARITY[0].col],['IS COMMON,',null],['BLUE',RARITY[1].col],['RARE,',null],['PURPLE',RARITY[2].col],['ULTRA RARE AND',null],['GOLD',RARITY[3].col],['INSANITY. RARER CARDS GIVE BIGGER UPGRADES, AND',null],['LUCK',C_LUCK],['MAKES THEM COME UP MORE.',null]]],
+    [['WHITE',RARITY[0].col],['IS COMMON,',null],['BLUE',RARITY[1].col],['RARE,',null],['PURPLE',RARITY[2].col],['ULTRA RARE AND',null],['GOLD',RARITY[3].col],['VOLATILE. RARER CARDS GIVE BIGGER UPGRADES, AND',null],['LUCK',C_LUCK],['MAKES THEM COME UP MORE.',null]]],
     'lucards',{pref:['right','left'],w:230,scene:'levelup'}],
   ['READING A CARD',['THE HEADING SAYS WHAT IT UPGRADES. TOP RIGHT IS HOW MUCH IT ADDS, IN ITS RARITY COLOUR.',
     'UNDERNEATH IS WHERE YOU ARE NOW, AND WHERE THE CARD TAKES YOU.'],
@@ -14179,7 +14262,7 @@ function drawSettings(){
 
   if(setPage===4){                                   /* profile */
     txtBig('PROFILE',W/2,44,'#ffe066',2);
-    txt('WHO YOU ARE ON THE BOARD',W/2,64,'#3f6490',true);
+    txt(acct?'YOUR RUNS GO ON THE BOARD':'SIGN IN TO PUT YOUR RUNS ON THE BOARD',W/2,64,'#3f6490',true);
     var pr=pfRows();
     for(i=0;i<pr.length;i++)drawRow(pfRect(i),pr[i][0],pr[i][1]);
     r=backRect();panel(r,'#3f6490');
@@ -14561,7 +14644,8 @@ function render(){
       'KILLS '+kills+'   LASTED '+timeTxt(runSecs()),
       newBest?'A NEW BEST':'BEST '+(best?best+' KILLS':'-'),
       build].concat(hull.length?[hull.join('   ')]:[]).concat([
-      'LEVEL '+level+'   '+(dist/100).toFixed(1)+'KM TRAVELLED',
+      'LEVEL '+level+'   '+(dist/100).toFixed(1)+'KM TRAVELLED']).concat(
+      (!acct&&!(testRun||probed||devMode))?['SIGN IN TO PUT YOUR RUNS ON THE BOARD']:[]).concat([
       'SPACE / TAP FOR THE MENU']),retreated?'#ff8a2b':'#ff5555');
     else overlay('ALL 100 WAVES DOWN',[
       'KILLS '+kills+'   LASTED '+timeTxt(runSecs()),
@@ -14569,7 +14653,7 @@ function render(){
       build,
       'BEYOND HERE THE WAVES NEVER STOP.',
       'EVERY ALIEN CARRIES AFFIXES AND THEY STACK.',
-      'SPACE / TAP TO ENTER INSANITY'],'#ff5fd2');
+      'SPACE / TAP TO ENTER VOLATILITY'],'#ff5fd2');
   }
   ctx.restore();
   /* Drawn last and outside the screen-shake transform, over whatever screen is
@@ -14668,7 +14752,9 @@ function drawMenuScreen(al,withShip){
       else drawGear(ch,mr.x+19,icy);
       txt(mlab,mr.x+Math.round(mr.w/2),icy-3,ch,true);
     }
-    txt(playerName?('PLAYING AS '+playerName):'NO NAME SET',W/2,H-24,'#5f6a7a',true);
+    if(acct)txt('SIGNED IN AS '+acct.name,W/2,H-24,'#5f6a7a',true);
+    else{var mfr=menuFootRect(),mfh=hasMouse()&&inRect(mfr,hovX,hovY);
+      txt(hasMouse()?'NOT SIGNED IN - CLICK TO SIGN IN':'NOT SIGNED IN - TAP TO SIGN IN',W/2,H-24,mfh?'#bfe3ff':'#4f7fb0',true);}
     /* Dimmer than the name above it, so it reads as a footnote. */
     txt(VERSION,W/2,H-13,'#2e3f58',true);
   ctx.globalAlpha=1;
@@ -14758,9 +14844,9 @@ fireT=0;bannerT=0;shake=0;invT=0;lvlInvT=0;respawnT=0;conc=2;gap=1.6;spawnT=0;mp
 alarmT=0;lvlFlash=0;
 blockT=0;curw=waveDef(0);level=1;xp=0;xpNeed=xpForLevel(1);pendLv=0;choices=null;
 /* First visit: ask who they are, over the menu, with Later always available. */
-if(!playerName)openNamePrompt();
+if(!acct)acOpen('signin',true);
 lbLoad();
-lbRegister();
+acctCheck();
 /* A window onto the run for the test harnesses. Read-only. */
 window.__E={s:function(){return{state:state,PLAY:PLAY,wi:wi,level:level,secs:runSecs(),best:best,runT:runT,dist:dist,ai:autoPlay,
   aliens:aliens.length,rocks:rocks.length,bullets:bullets.length,
@@ -14866,7 +14952,11 @@ window.__E={s:function(){return{state:state,PLAY:PLAY,wi:wi,level:level,secs:run
     o.push({d:bullets[i].d,cc:bullets[i].cc,cm:bullets[i].cm,pc:bullets[i].pc});
     var mg=null;for(i=0;i<bullets.length;i++)if(bullets[i].w==='mg'){mg={d:bullets[i].d,pc:bullets[i].pc};break;}
     return {esc:o.slice(0,3),n:o.length,mg:mg};},
-  board:function(){return {mode:LB.mode,rows:LB.rows.map(function(r){return {name:r.name,kills:r.kills,mine:isMine(r)};}),name:playerName,ship:SHIP_THEMES[shipTheme].k,msg:codeMsg,msg2:typeof codeMsg2!=='undefined'?codeMsg2:'',done:typeof codeDone!=='undefined'?codeDone:null,ask:askName,hashed:typeof myH!=='undefined'?!!myH:null};},
+  board:function(){return {mode:LB.mode,rows:LB.rows.map(function(r){return {name:r.name,kills:r.kills,ship:r.ship,mine:isMine(r)};}),name:playerName,ship:SHIP_THEMES[shipTheme].k};},
+  acct:function(){return {acct:acct?{name:acct.name,h:acct.h,hull:acct.hull,admin:acct.admin}:null,mode:acMode,msg:acMsg,hint:acHint(),
+    done:acDone,lines:acLines,temp:acTemp,busy:acBusy,ready:acReady(),best:best,ships:shipList().map(function(i){return SHIP_THEMES[i].k;}),
+    card:acCard(),a:acFieldA(),b:acFieldB(),ok:acOkRect(),cancel:acCancelRect(),sw:acSwitchRect(),foot:menuFootRect(),pf:pfRows().map(function(r){return r[0];})};},
+  acOpen:function(m){acOpen(m,false);return acMode;},
   record:function(){return {t:recordT,shown:recordShown,best:best,kills:kills,probed:probed};},
   surges:function(){return {cd:+surgeCdT.toFixed(2),cdMax:surgeCd(),drops:surges.map(function(d){return {id:d.id,dx:Math.round(d.x-ship.x),dy:Math.round(d.y-ship.y)};}),
     sT:JSON.parse(JSON.stringify(sT)),repairOn:repairOn,chance:surgeChance(),upSurge:upSurge,hp:hp,hpMax:hpMax(),
@@ -15386,7 +15476,7 @@ window.__E={s:function(){return{state:state,PLAY:PLAY,wi:wi,level:level,secs:run
 (function(){
   var readOnly={holeTest:1,ins:1,runInfo:1,farWhere:1,ultras:1,rares:1,audio:1,s:1,vel:1,opp:1,ui:1,items:1,stats:1,shardOdds:1,escSample:1,gemInfo:1,gemSum:1,board:1,banishGeo:1,surges:1,record:1,botDbg:1,botPick:1,map:1,chart:1,deck:1,mix:1,curve:1,wpn:1,near:1,kills:1,lu:1,
                 luBtns:1,bosses:1,head:1,shotLogGet:1,dummyHits:1,dummyHp:1,curseStats:1,
-                wstat:1,wtip:1,dealt:1,losTo:1,tut:1,wrecks:1};
+                wstat:1,wtip:1,dealt:1,losTo:1,tut:1,wrecks:1,acct:1,geom:1};
   Object.keys(window.__E).forEach(function(k){
     var f=window.__E[k];
     if(typeof f!=='function'||readOnly[k])return;

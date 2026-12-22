@@ -11,6 +11,11 @@
     "directory": "./public",
     "binding": "ASSETS"
   },
+  // V2.238: account passwords are peppered with this secret, set in the
+  // dashboard (Settings > Variables and Secrets, type Secret). A deploy without
+  // it would leave every peppered account unable to sign in, so a deploy that
+  // cannot find it is refused instead.
+  "secrets": { "required": ["PEPPER"] },
   "d1_databases": [
     {
       "binding": "DB",
