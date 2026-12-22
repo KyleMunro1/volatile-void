@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
 <title>VOLATILE VOID</title>
 <!-- Added to the home screen, the game is a standalone web app. That is not
      just cosmetic: WebKit exempts home-screen web apps from its 7-day wipe of
@@ -222,9 +222,29 @@ ctx.imageSmoothingEnabled=false;ctx.textBaseline='top';
    a 1.47x phone fit into 1x and left the game tiny. */
 /* The last viewport height measured with no keyboard over it. */
 var lastFreeH=0,lastFreeW=0;
+/* V3.21: the page now runs edge to edge on a notched phone (viewport-fit=
+   cover), so the bands either side of the notch are ours to fill - with the
+   sky, see the BACKDROP below. The game itself still keeps out of them:
+   it is fitted to the width between the notch and the far edge and centred
+   there, so nothing it draws goes under the notch or the rounded corners. */
+var saProbe=null;
+var bgCv=null,bgCtx=null,bgW=0,bgH=0,bgS=1,bgOX=0,bgStars=[],bgDim=1,bgTrack=false,bgOn=false;
+function safeLR(){
+  if(window.__saTest)return window.__saTest;            /* for the test rigs */
+  try{
+    if(!saProbe){saProbe=document.createElement('div');
+      saProbe.style.cssText='position:fixed;left:0;top:0;width:0;height:0;visibility:hidden;pointer-events:none;'+
+        'padding-left:env(safe-area-inset-left,0px);padding-right:env(safe-area-inset-right,0px)';
+      document.body.appendChild(saProbe);}
+    var cs=getComputedStyle(saProbe);
+    return {l:parseFloat(cs.paddingLeft)||0,r:parseFloat(cs.paddingRight)||0};
+  }catch(e){return {l:0,r:0};}
+}
 function fit(){
   var vw=(window.visualViewport&&window.visualViewport.width)||window.innerWidth;
   var vh=(window.visualViewport&&window.visualViewport.height)||window.innerHeight;
+  var fullW=vw,SA=safeLR();
+  vw=Math.max(80,vw-SA.l-SA.r);
   /* An on-screen keyboard shrinks visualViewport, and refitting to what is
      left shrank the whole game to a postage stamp: you could still type, but
      RECOVER and CANCEL were then far too small to hit. While a field is open
@@ -251,12 +271,16 @@ function fit(){
   box.style.width=(W*SS)+'px';
   box.style.height=(H*SS)+'px';
   box.style.transform='translate(-50%,-50%) scale('+(s/SS)+')';
+  box.style.left='calc(50% + '+((SA.l-SA.r)/2)+'px)';
+  if(typeof bgLayout==='function')bgLayout(fullW,vh,s,SA);
   /* The glow round the canvas is for a real letterbox - a window too tall or
      too wide for the clamps. When the canvas meets the edges there is no
      margin for it to sit in, and the fraction of a pixel left over by
      rounding showed it as a thin blue edge, so it goes. */
   var gx=avW-W*s,gy=avH-H*s;
-  cv.style.boxShadow=(gx>6||gy>6)?'':'none';
+  /* V3.21: never - the sky runs on into the bars now, and a glow at the
+     seam would draw the edge the sky is there to hide */
+  cv.style.boxShadow='none';
   placeNameInput();placeAcInputs();
 }
 /* Everything that was positioned from W when the page loaded, moved to a new
@@ -1576,7 +1600,7 @@ function bulletDmg(){return DMG*upDmg;}
 function pct(m){return Math.round((m-1)*100);}
 
 /* ================= waves ================= */
-var VERSION='V3.19';
+var VERSION='V3.21';
 var MAXWAVE=100;
 /* Difficulty is carried by HP, speed, concurrency and spawn rate rather than
    by ever-longer waves, so a late wave is savage but still finishes. */
@@ -8739,6 +8763,8 @@ window.addEventListener('blur',function(){chartHold=false;
    pulls focus away from something being typed elsewhere on it. */
 window.addEventListener('resize',function(){
   try{if(!document.hasFocus()&&innerWidth>=screen.width-2&&innerHeight>=screen.height-2)window.focus();}catch(er){}
+  /* full screen from outside (itch's button) on an Android phone: lock it */
+  try{if(innerWidth>=screen.width-2&&innerHeight>=screen.height-2)rotLock();}catch(er){}
 });
 /* The finger this event is about. e.touches is every finger on the glass,
    oldest first, so reading touches[0] meant reading whichever finger landed
@@ -10944,6 +10970,7 @@ function drawBullets(){
 
 function update(dt){
   healStamp++;          /* one per frame; see the knitter's heal loop */
+  bgStep(dt);
   for(var s=0;s<stars.length;s++){
     if(state===PLAY&&launchT<=0){
       /* In an open field there is no 'down'. Each layer slides against the
@@ -12481,7 +12508,8 @@ function toggleFS(){
       var rq=e.requestFullscreen||e.webkitRequestFullscreen;
       if(!rq){fsBlocked();return;}
       p=rq.call(e);
-      if(p&&p.catch)p.catch(fsBlocked);
+      if(p&&p.then)p.then(rotLock,fsBlocked);
+      else if(p&&p.catch)p.catch(fsBlocked);
     }
     sfx.pick();
   }catch(err){fsBlocked();}
@@ -15043,6 +15071,166 @@ function drawIntro(){
     ctx.save();drawIntroStar(tw[i][0],tw[i][1],a,Math.max(1,len));ctx.restore();}
   ctx.restore();
 }
+/* ---- V3.21: the backdrop ----
+   Wherever the window is a different shape from the game - the bands either
+   side of an iPhone's notch, or a desktop window wider or taller than the
+   game stretches to - the space round the game used to be flat background.
+   Now it is more of the same sky: a canvas behind the game, at the game's
+   own pixel size, with stars of the same three layers that drift and slide
+   by the same rules as the game's, warp included. It dims whenever the game
+   dims - every full-screen veil the game lays over itself (pause, menus,
+   cards, the studio card) is measured as it is drawn and applied to the
+   sky outside too - so the bars never sit brighter than the screen. */
+/* (its state is declared up by fit(), which first runs long before this
+   line does - declared here, it was reset to null after fit() had already
+   made the canvas, and the next fit() made a second one over it) */
+function bgLayout(vw,vh,s,SA){
+  if(!bgCv){
+    bgCv=document.createElement('canvas');
+    bgCv.style.cssText='position:fixed;left:0;top:0;width:100vw;height:100vh;z-index:0;visibility:visible;'+
+      'box-shadow:none;image-rendering:pixelated;background:#05040c;pointer-events:none';
+    document.body.insertBefore(bgCv,document.body.firstChild);
+    var wr=document.getElementById('wrap');if(wr){wr.style.zIndex='1';}
+    bgCtx=bgCv.getContext('2d');
+  }
+  bgS=s;bgW=Math.ceil(vw/s);bgH=Math.ceil(vh/s);
+  /* where the game's left edge falls, in the backdrop's pixels */
+  bgOX=Math.round((vw/2+(SA.l-SA.r)/2-W*s/2)/s);
+  bgOn=bgW>W+1||bgH>H+1;
+  bgCv.style.display=bgOn?'block':'none';
+  if(!bgOn)return;
+  if(bgCv.width!==bgW||bgCv.height!==bgH){bgCv.width=bgW;bgCv.height=bgH;}
+  bgCtx.imageSmoothingEnabled=false;
+  /* the same three layers at the same density, across the whole window */
+  var L=[{n:40,s:12,c:'#1d2b4a'},{n:26,s:26,c:'#36558c'},{n:14,s:46,c:'#9fc8ff'}],l,i,
+      k=(bgW*bgH)/(640*360);
+  bgStars=[];
+  for(l=0;l<L.length;l++)for(i=0;i<Math.round(L[l].n*k);i++)
+    bgStars.push({x:Math.random()*bgW,y:Math.random()*bgH,s:L[l].s,c:L[l].c});
+}
+function bgStep(dt){
+  if(!bgOn)return;
+  for(var i=0;i<bgStars.length;i++){var st=bgStars[i];
+    if(state===PLAY&&launchT<=0){var par=st.s/46;st.x-=vel.x*par*dt;st.y-=vel.y*par*dt;}
+    else st.y+=st.s*dt*(1+warpAmt()*3);
+    if(st.y>bgH)st.y-=bgH+1;else if(st.y<-1)st.y+=bgH+1;
+    if(st.x>bgW)st.x-=bgW+1;else if(st.x<-1)st.x+=bgW+1;}
+}
+function bgDraw(){
+  if(!bgOn||!bgCtx)return;
+  var c=bgCtx,i,st,wa=warpAmt(),a=bgDim,intro=introT>0;
+  c.globalAlpha=1;c.fillStyle='#05040c';c.fillRect(0,0,bgW,bgH);
+  if(intro){            /* the studio card's own darker sky */
+    var el=INTRO_DUR-introT,out=introT<0.5?introT/0.5:1;
+    c.fillStyle='#020209';c.globalAlpha=out;c.fillRect(0,0,bgW,bgH);
+    a=out*0.55*Math.min(1,el/0.5)+(1-out)*bgDim;
+  }
+  c.globalAlpha=Math.max(0,Math.min(1,a));
+  for(i=0;i<bgStars.length;i++){st=bgStars[i];c.fillStyle=st.c;
+    c.fillRect(Math.round(st.x),Math.round(st.y),1,wa>0?1+Math.round(wa*st.s*0.28):1);}
+  c.globalAlpha=1;
+}
+/* Measuring the veils: a fill that covers the whole game, drawn once the
+   game's own sky is down, takes its share of the light off the stars. */
+(function(){
+  var FR0=ctx.fillRect,lastStyle='',lastA=1;
+  function alphaOf(st){
+    if(st===lastStyle)return lastA;
+    var m=/^rgba\(\s*[\d.]+\s*,\s*[\d.]+\s*,\s*[\d.]+\s*,\s*([\d.]+)\s*\)$/.exec(st);
+    lastStyle=st;lastA=m?parseFloat(m[1]):1;return lastA;
+  }
+  ctx.fillRect=function(x,y,w,h){
+    if(bgTrack&&x<=0&&y<=0&&x+w>=W&&y+h>=H){
+      var a=alphaOf(String(this.fillStyle))*this.globalAlpha;
+      if(a>0)bgDim*=Math.max(0,1-a);
+    }
+    return FR0.call(this,x,y,w,h);
+  };
+})();
+
+/* ---- V3.20: a phone held upright ----
+   A web page cannot turn a phone round - an iPhone cannot lock the screen at
+   all, and an Android phone only once the page is full screen. So on a touch
+   screen held upright the game is covered by a card of its own, in its own
+   letters: a phone turning on its side and ROTATE YOUR PHONE. A run in
+   progress is paused when that happens, and nothing under the card can be
+   touched. Turn the phone and the card is gone. */
+var rotCv=null,rotOn=false,rotTimer=0;
+function rotTouch(){try{return matchMedia('(pointer: coarse)').matches;}catch(e){return 'ontouchstart' in window;}}
+function rotPortrait(){
+  var vw=(window.visualViewport&&window.visualViewport.width)||innerWidth,
+      vh=(window.visualViewport&&window.visualViewport.height)||innerHeight;
+  return vh>vw*1.05;
+}
+function rotCheck(){
+  var want=rotTouch()&&rotPortrait();
+  if(want===rotOn){if(want)rotDraw();return;}
+  rotOn=want;
+  if(want){
+    if(!rotCv){rotCv=document.createElement('canvas');
+      rotCv.style.cssText='position:fixed;left:0;top:0;width:100vw;height:100vh;z-index:9999;'+
+        'image-rendering:pixelated;background:#020209;touch-action:none;visibility:visible;box-shadow:none';
+      /* visibility: the page's canvas rule hides every canvas until the game's
+         first frame - this one is not the game's and must show at once */
+      document.body.appendChild(rotCv);}
+    rotCv.style.display='block';
+    for(var kk in keys)keys[kk]=false;
+    if(state===PLAY&&!autoPlay&&!launching()&&!tutQuiet)openSettings();
+    rotDraw();
+    if(!rotTimer)rotTimer=setInterval(function(){if(rotOn)rotDraw();},150);
+  }else{
+    if(rotCv)rotCv.style.display='none';
+    if(rotTimer){clearInterval(rotTimer);rotTimer=0;}
+  }
+}
+function rotTxt(c,str,cx,y,col,k){
+  var x=Math.round(cx-(str.length*FADV-1)*k/2),i,g;
+  for(i=0;i<str.length;i++){g=glyph(str.charAt(i),col);
+    if(g)c.drawImage(g,0,0,FW,FH,x+i*FADV*k,y,FW*k,FH*k);}
+}
+function rotDraw(){
+  if(!rotCv)return;
+  var vw=innerWidth,vh=innerHeight,px=Math.max(2,Math.floor(vw/170)),
+      w=Math.ceil(vw/px),h=Math.ceil(vh/px),c=rotCv.getContext('2d'),i;
+  if(rotCv.width!==w||rotCv.height!==h){rotCv.width=w;rotCv.height=h;}
+  c.imageSmoothingEnabled=false;
+  c.fillStyle='#020209';c.fillRect(0,0,w,h);
+  /* the same kind of sky as the studio card: faint, fixed stars */
+  for(i=0;i<70;i++){c.fillStyle=i%5?'#2a3550':'#56658a';
+    c.fillRect((i*97+i*i*7)%w,(i*61+i*i*3)%h,1,1);}
+  /* the phone: upright, then on its side, a beat each */
+  var side=Math.floor(performance.now()/900)%2===1,cx=Math.round(w/2),cy=Math.round(h*0.40),
+      pw=side?34:20,ph=side?20:34,x0=cx-pw/2,y0=cy-ph/2;
+  c.fillStyle='#8fe9ff';c.fillRect(x0,y0,pw,ph);
+  c.fillStyle='#0b1220';c.fillRect(x0+2,y0+2,pw-4,ph-4);
+  c.fillStyle=side?'#2b7fe0':'#13325e';c.fillRect(x0+3,y0+3,pw-6,ph-6);
+  c.fillStyle='#8fe9ff';
+  if(side)c.fillRect(x0+pw-2,cy-2,1,4);else c.fillRect(cx-2,y0+ph-2,4,1);   /* the button */
+  /* on its side, the ship on the screen - the payoff */
+  if(side&&SHIP_THEMES[shipTheme]&&SHIP_THEMES[shipTheme].icon){
+    var ic=SHIP_THEMES[shipTheme].icon;
+    c.save();c.translate(cx,cy);c.rotate(Math.PI/2);c.drawImage(ic,-Math.round(ic.width/2),-Math.round(ic.height/2));c.restore();}
+  /* the turning arrow, a quarter circle round the phone's top right */
+  c.fillStyle='#ffe066';
+  var r=24,a;
+  for(a=0;a<=90;a+=6){var ax=Math.round(cx+Math.cos((a-90)*Math.PI/180)*r),ay=Math.round(cy+Math.sin((a-90)*Math.PI/180)*r);
+    c.fillRect(ax,ay,1,1);}
+  var hx=cx+r,hy=cy;          /* its head, pointing down */
+  c.fillRect(hx-2,hy-2,5,1);c.fillRect(hx-1,hy-1,3,1);c.fillRect(hx,hy,1,1);
+  var ty=Math.round(h*0.40)+34;
+  rotTxt(c,'ROTATE',cx,ty,'#ffe066',2);
+  rotTxt(c,'YOUR PHONE',cx,ty+18,'#ffe066',2);
+  rotTxt(c,'VOLATILE VOID PLAYS',cx,ty+42,'#7fb4e8',1);
+  rotTxt(c,'IN LANDSCAPE',cx,ty+52,'#7fb4e8',1);
+}
+window.addEventListener('resize',function(){rotCheck();});
+window.addEventListener('orientationchange',function(){setTimeout(rotCheck,150);});
+/* Where the phone does allow it - Android, once full screen - lock it on its
+   side so it cannot flip upright mid-run. Quietly does nothing elsewhere. */
+function rotLock(){
+  try{if(rotTouch()&&screen.orientation&&screen.orientation.lock){
+    var q=screen.orientation.lock('landscape');if(q&&q.catch)q.catch(function(){});}}catch(e){}
+}
 function render(){
   /* setPage is part of the key: moving between the settings root and the
      customise page is a screen change to the person looking at it, even
@@ -15063,6 +15251,7 @@ function render(){
   var ox=0,oy=0;
   if(shake>0){ox=(Math.random()*2-1)*shake;oy=(Math.random()*2-1)*shake;}
   ctx.save();ctx.translate(Math.round(ox),Math.round(oy));
+  bgTrack=false;
   ctx.fillStyle='#05040c';ctx.fillRect(-8,-8,W+16,H+16);
   var wa=warpAmt();
   for(var s=0;s<stars.length;s++){
@@ -15076,6 +15265,7 @@ function render(){
                     the average 1.2 - measurably a warp, invisibly so. */
                  wa>0?1+Math.round(wa*stars[s].s*0.28):1);
   }
+  bgDim=1;bgTrack=true;               /* V3.21: veils from here on dim the backdrop too */
 
   if(runBehind()){
     /* While the ship is still flying in from the menu, the run's own picture
@@ -15252,6 +15442,7 @@ function render(){
     ctx.globalAlpha=1;
   }
   drawIntro();                         /* over everything while it plays */
+  bgTrack=false;bgDraw();bgDim=1;
 }
 
 /* Where the ship is, and how big, at this point in the flight. Separate from
@@ -15443,6 +15634,7 @@ blockT=0;curw=waveDef(0);level=1;xp=0;xpNeed=xpForLevel(1);pendLv=0;choices=null
 })();
 lbLoad();
 acctCheck();
+rotCheck();
 /* A window onto the run for the test harnesses. Read-only. */
 window.__E={s:function(){return{state:state,PLAY:PLAY,wi:wi,level:level,secs:runSecs(),best:best,runT:runT,dist:dist,ai:autoPlay,
   aliens:aliens.length,rocks:rocks.length,bullets:bullets.length,
