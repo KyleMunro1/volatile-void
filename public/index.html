@@ -1576,7 +1576,7 @@ function bulletDmg(){return DMG*upDmg;}
 function pct(m){return Math.round((m-1)*100);}
 
 /* ================= waves ================= */
-var VERSION='V3.16';
+var VERSION='V3.18';
 var MAXWAVE=100;
 /* Difficulty is carried by HP, speed, concurrency and spawn rate rather than
    by ever-longer waves, so a late wave is savage but still finishes. */
@@ -7972,16 +7972,16 @@ function nameOkRect(){var c=nameCard(),l=nameLaterRect();
    Top line: rank, hull, name. Bottom line, indented under the name: the wave
    and the score. Names run to 14 characters and the longest possible figures
    are nowhere near the right edge, so nothing is ever clipped. */
+var LB_ME='#c86bff';   /* your name on the boards: ENTER THE VOID's purple */
 function drawLbRow(r,row,rank,me){
   /* V3.6: no shaded band behind your own row any more - the boards are see-
-     through, text over open space. Your row is marked by a slim bar down
-     its left edge instead, and your name in white. */
-  if(me){ctx.fillStyle='#8fe9ff';ctx.fillRect(r.x,r.y+3,2,r.h-6);}
+     through, text over open space. V3.17: no bar down its edge either -
+     every name is white, and yours alone is purple. */
   var y1=r.y+4,y2=r.y+15;
   txt(rank,r.x+3,y1,rank<=3?'#ffd34d':'#5f6a7a');
   drawShipMark(r.x+18,r.y+Math.round((r.h-SHIP.length)/2),row.ship);
   var nX=r.x+18+SHIPMARK_W+6;
-  txt(String(row.name||'ANON'),nX,y1,me?'#ffffff':'#9fd8ff');
+  txt(String(row.name||'ANON'),nX,y1,me?LB_ME:'#ffffff');
   /* Both spelled out. Shortening this to 'W1480' to buy width broke two
      suites that assert the board spells the wave out and leaves no cryptic
      W42 - a decision already made on purpose, so the box was sized to the
@@ -8723,7 +8723,22 @@ window.addEventListener('keyup',function(e){
 });
 /* Letting go of Tab by leaving the window never sends a keyup, so the chart
    would be stuck up when you came back. */
-window.addEventListener('blur',function(){chartHold=false;});
+window.addEventListener('blur',function(){chartHold=false;
+  /* V3.18: the window losing focus - clicking outside the game, itch's
+     fullscreen button, switching apps - sends no keyup for keys still held,
+     and no keys at all until focus comes back. So let go of every key, and
+     pause a live run rather than leave the ship flying itself into whatever
+     is coming. RESUME is a click, which brings the focus back with it. */
+  for(var kk in keys)keys[kk]=false;
+  if(state===PLAY&&!autoPlay&&!launching()&&!tutQuiet)openSettings();
+});
+/* Gone fullscreen from outside (itch's button makes the frame fill the
+   screen): try to take the keys straight back. Only when the window really
+   is the whole screen, so resizing a page the game is embedded in never
+   pulls focus away from something being typed elsewhere on it. */
+window.addEventListener('resize',function(){
+  try{if(!document.hasFocus()&&innerWidth>=screen.width-2&&innerHeight>=screen.height-2)window.focus();}catch(er){}
+});
 /* The finger this event is about. e.touches is every finger on the glass,
    oldest first, so reading touches[0] meant reading whichever finger landed
    FIRST: with a thumb still resting on the steering pad when a salvage or a
@@ -8949,6 +8964,12 @@ function drawStick(){
 }
 function down(e){
   e.preventDefault();ac();
+  /* V3.18: preventDefault stops the browser moving keyboard focus to what
+     was clicked - and when the game sits in a frame on someone else's page,
+     as on itch.io, that means a click never gives the keys back once the
+     page has taken them (itch's fullscreen button does exactly that). So a
+     click takes focus back itself. */
+  try{if(!document.hasFocus())window.focus();}catch(er){}
   /* Any previous drag is over, whatever ended it. Without this, a gesture the
      system cancelled leaves dragChan latched on a slider, and the next touch
      that moves at all drags that slider to wherever the finger happens to be -
