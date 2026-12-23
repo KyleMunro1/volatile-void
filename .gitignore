@@ -1,2 +1,5 @@
 .netlify
 node_modules
+# desktop build output - built in GitHub Actions, never committed
+desktop/game/
+desktop/out/

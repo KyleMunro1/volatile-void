@@ -1,0 +1,92 @@
+# Pushes Volatile Void to itch.io on every go-live (every push to main that
+# touches the game or the desktop app), the same moment Cloudflare updates
+# the website.
+#
+#   html5    - the public/ folder, played in the browser on the itch page
+#   windows  - the desktop app built from desktop/, as a download
+#
+# Needs two things set in the repo on GitHub (Settings > Secrets and
+# variables > Actions):
+#   secret    BUTLER_API_KEY  - an itch.io API key
+#   variable  ITCH_GAME       - your-itch-name/game-slug, from the page URL
+# Until both are there the job skips itself and says so; nothing fails.
+#
+# Can also be run by hand: Actions tab > Push to itch.io > Run workflow.
+
+name: Push to itch.io
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "public/**"
+      - "desktop/**"
+      - ".github/workflows/itch.yml"
+  workflow_dispatch:
+
+concurrency:
+  group: itch
+  cancel-in-progress: false
+
+jobs:
+  itch:
+    runs-on: ubuntu-latest
+    env:
+      BUTLER_API_KEY: ${{ secrets.BUTLER_API_KEY }}
+      ITCH_GAME: ${{ vars.ITCH_GAME }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Check settings and read the version
+        id: cfg
+        run: |
+          v=$(grep -o "var VERSION='V[0-9]*\.[0-9]*'" public/index.html | grep -o "[0-9]*\.[0-9]*")
+          if [ -z "$v" ]; then echo "::error::could not read VERSION from public/index.html"; exit 1; fi
+          echo "version=$v" >> "$GITHUB_OUTPUT"
+          if [ -z "$BUTLER_API_KEY" ] || [ -z "$ITCH_GAME" ]; then
+            echo "::notice::Skipped: add the BUTLER_API_KEY secret and the ITCH_GAME variable to push V$v to itch.io"
+            echo "ready=no" >> "$GITHUB_OUTPUT"
+          else
+            echo "ready=yes" >> "$GITHUB_OUTPUT"
+            echo "Pushing V$v to $ITCH_GAME"
+          fi
+
+      - name: Install butler
+        if: steps.cfg.outputs.ready == 'yes'
+        run: |
+          curl -sSfL -o butler.zip https://broth.itch.zone/butler/linux-amd64/LATEST/archive/default
+          unzip -q butler.zip -d "$HOME/butler"
+          chmod +x "$HOME/butler/butler"
+          echo "$HOME/butler" >> "$GITHUB_PATH"
+
+      - name: Push the browser version (html5)
+        if: steps.cfg.outputs.ready == 'yes'
+        run: |
+          butler -V
+          butler push public "$ITCH_GAME:html5" --userversion "${{ steps.cfg.outputs.version }}"
+
+      - uses: actions/setup-node@v4
+        if: steps.cfg.outputs.ready == 'yes'
+        with:
+          node-version: 22
+
+      - name: Build the Windows app
+        if: steps.cfg.outputs.ready == 'yes'
+        working-directory: desktop
+        run: |
+          mkdir -p game/icons
+          cp ../public/index.html ../public/manifest.webmanifest game/
+          cp ../public/icons/* game/icons/
+          npm ci --no-audit --no-fund
+          npx @electron/packager . "Volatile Void" --platform=win32 --arch=x64 \
+            --icon=icon.ico --out=out --overwrite --asar \
+            --app-version="${{ steps.cfg.outputs.version }}.0" --build-version="${{ steps.cfg.outputs.version }}.0" \
+            --app-copyright="KNOXAROK" --win32metadata.CompanyName=KNOXAROK \
+            --win32metadata.FileDescription="Volatile Void" --win32metadata.ProductName="Volatile Void" \
+            --ignore="^/out" --ignore="^/icon.ico" --ignore="^/node_modules" --ignore="^/BUILD.md"
+          # English only: the game has no other languages, saves ~48 MB
+          find "out/Volatile Void-win32-x64/locales" -type f ! -name 'en-US.pak' -delete
+
+      - name: Push the Windows app (windows)
+        if: steps.cfg.outputs.ready == 'yes'
+        run: butler push "desktop/out/Volatile Void-win32-x64" "$ITCH_GAME:windows" --userversion "${{ steps.cfg.outputs.version }}"
