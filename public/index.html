@@ -1600,7 +1600,7 @@ function bulletDmg(){return DMG*upDmg;}
 function pct(m){return Math.round((m-1)*100);}
 
 /* ================= waves ================= */
-var VERSION='V3.25';
+var VERSION='V3.26';
 var MAXWAVE=100;
 /* Difficulty is carried by HP, speed, concurrency and spawn rate rather than
    by ever-longer waves, so a late wave is savage but still finishes. */
@@ -15747,6 +15747,19 @@ blockT=0;curw=waveDef(0);level=1;xp=0;xpNeed=xpForLevel(1);pendLv=0;choices=null
 lbLoad();
 acctCheck();
 rotCheck();
+/* V3.26: play with no internet. On the game's own site a small service
+   worker (sw.js) keeps a copy of the page: online it always fetches the
+   newest version first, offline it plays the saved one. Nowhere else -
+   itch plays the game from its own servers and the desktop build has its
+   own copy - so the same lbAway() test that picks the board's address
+   decides it. The board itself is never saved; offline it falls back to the
+   local board exactly as before. */
+try{
+  if(!lbAway()&&'serviceWorker' in navigator){
+    var swReg=function(){navigator.serviceWorker.register('sw.js').catch(function(){});};
+    if(document.readyState==='complete')swReg();else window.addEventListener('load',swReg);
+  }
+}catch(e){}
 /* A window onto the run for the test harnesses. Read-only. */
 window.__E={s:function(){return{state:state,PLAY:PLAY,wi:wi,level:level,secs:runSecs(),best:best,runT:runT,dist:dist,ai:autoPlay,
   aliens:aliens.length,rocks:rocks.length,bullets:bullets.length,
