@@ -72,6 +72,17 @@ function setup(db) {
       db.prepare(`CREATE TABLE IF NOT EXISTS runs (
         major TEXT NOT NULL, uid TEXT NOT NULL, kills INTEGER NOT NULL, time INTEGER NOT NULL,
         ship TEXT NOT NULL, at INTEGER NOT NULL, PRIMARY KEY (major, uid))`),
+      /* V3.28: what an account has unlocked, kept with the account */
+      db.prepare(`CREATE TABLE IF NOT EXISTS progress (
+        uid TEXT PRIMARY KEY, seen TEXT NOT NULL, at INTEGER NOT NULL)`),
+      /* V3.30: gold. Every run's gold is its own row, under an id the game
+       makes for that run, so a run sent twice - a retry, or two devices that
+       both held it - is stored once. Purchases are a set of keys. */
+      db.prepare(`CREATE TABLE IF NOT EXISTS gold_runs (
+        uid TEXT NOT NULL, rid TEXT NOT NULL, g INTEGER NOT NULL, at INTEGER NOT NULL,
+        PRIMARY KEY (uid, rid))`),
+      db.prepare(`CREATE TABLE IF NOT EXISTS gold_buys (
+        uid TEXT NOT NULL, k TEXT NOT NULL, at INTEGER NOT NULL, PRIMARY KEY (uid, k))`),
     ]).catch((e) => { ready = null; throw e; });
   }
   return ready;
@@ -176,6 +187,16 @@ async function whoIs(db, token) {
   return db.prepare("SELECT a.* FROM sessions s JOIN accounts a ON a.uid = s.uid WHERE s.th = ?")
     .bind(await sha(token)).first();
 }
+/* An Opposition Index entry: an alien's key, or b: and a boss's name. */
+const MAX_SEEN = 300;
+function seenKeyOk(k) {
+  return typeof k === "string" && /^(b:)?[A-Za-z0-9 '_-]{1,40}$/.test(k);
+}
+/* V3.30: gold. A run id is what the game makes when a run ends; a purchase
+ * key is a ship upgrade, a cosmetic or a boss's first kill. */
+const GOLD_RUN_MAX = 2_000_000, GOLD_RUNS_PER_CALL = 200, MAX_BUYS = 300;
+function ridOk(r) { return typeof r === "string" && /^[a-z0-9]{8,32}$/.test(r); }
+function buyKeyOk(k) { return typeof k === "string" && /^[a-z0-9]{1,6}(:[A-Z0-9 '_-]{1,24})?$/.test(k); }
 function me(a) {
   return { name: a.name, h: a.pub, hull: a.hull || "", admin: !!a.admin };
 }
@@ -283,6 +304,61 @@ export async function onRequest(context) {
         return fail("taken");                     /* lost a race for the name */
       }
       return json({ ok: true, me: me({ ...a, ukey: name, name }) });
+    }
+
+    /* ---- V3.28: progress that follows the account ----
+     * It only ever grows. What a device sends is ADDED to what is stored and
+     * never replaces it, so a device that has less - a new phone, a browser
+     * that cleared its storage, a PC that has never been played on - cannot
+     * take anything away, and every device gets back the full set. Today that
+     * is the Opposition Index: every alien and boss this account has met. */
+    if (op === "progress") {
+      const prev = await db.prepare("SELECT seen FROM progress WHERE uid = ?").bind(a.uid).first();
+      let seen = {};
+      try { seen = JSON.parse((prev && prev.seen) || "{}") || {}; } catch { seen = {}; }
+      if (typeof seen !== "object" || Array.isArray(seen)) seen = {};
+      const inc = body.seen && typeof body.seen === "object" && !Array.isArray(body.seen) ? body.seen : {};
+      let have = Object.keys(seen).length, added = 0;
+      for (const k of Object.keys(inc)) {
+        if (have >= MAX_SEEN) break;
+        if (!seenKeyOk(k) || seen[k]) continue;
+        seen[k] = 1; have++; added++;
+      }
+      if (added) {
+        await db.prepare("INSERT OR REPLACE INTO progress (uid, seen, at) VALUES (?, ?, ?)")
+          .bind(a.uid, JSON.stringify(seen), Date.now()).run();
+      }
+      return json({ ok: true, seen });
+    }
+
+    /* ---- V3.30: gold that follows the account ----
+     * The game sends the runs it has not had confirmed yet and every
+     * purchase it knows; both are added, never replaced, and it gets back
+     * the account's whole total earned and whole set of purchases. The
+     * balance is earned minus the prices of what was bought - the prices
+     * live in the game. */
+    if (op === "wallet") {
+      const runs = Array.isArray(body.runs) ? body.runs.slice(0, GOLD_RUNS_PER_CALL) : [];
+      const buys = Array.isArray(body.buys) ? body.buys.slice(0, MAX_BUYS) : [];
+      const now = Date.now(), st = [];
+      for (const r of runs) {
+        if (!Array.isArray(r) || !ridOk(r[0])) continue;
+        const g = cleanInt(r[1], 0, GOLD_RUN_MAX);
+        if (g === null) continue;
+        st.push(db.prepare("INSERT OR IGNORE INTO gold_runs (uid, rid, g, at) VALUES (?, ?, ?, ?)").bind(a.uid, r[0], g, now));
+      }
+      const have = await db.prepare("SELECT COUNT(*) AS n FROM gold_buys WHERE uid = ?").bind(a.uid).first();
+      let room = MAX_BUYS - ((have && have.n) || 0);
+      for (const k of buys) {
+        if (room <= 0) break;
+        if (!buyKeyOk(k)) continue;
+        st.push(db.prepare("INSERT OR IGNORE INTO gold_buys (uid, k, at) VALUES (?, ?, ?)").bind(a.uid, k, now));
+        room--;
+      }
+      if (st.length) await db.batch(st);
+      const e = await db.prepare("SELECT COALESCE(SUM(g), 0) AS g FROM gold_runs WHERE uid = ?").bind(a.uid).first();
+      const { results } = await db.prepare("SELECT k FROM gold_buys WHERE uid = ?").bind(a.uid).all();
+      return json({ ok: true, earned: (e && e.g) || 0, buys: (results || []).map((d) => d.k) });
     }
 
     if (op === "logout") {
