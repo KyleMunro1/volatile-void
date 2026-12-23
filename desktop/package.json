@@ -1,0 +1,14 @@
+{
+  "name": "volatile-void",
+  "version": "3.25.0",
+  "description": "Volatile Void - a retro pixel-art space roguelite",
+  "main": "main.js",
+  "author": "KNOXAROK",
+  "license": "UNLICENSED",
+  "devDependencies": {
+    "@electron/packager": "^20.3.1",
+    "electron": "^45.8.2"
+  },
+  "productName": "Volatile Void",
+  "private": true
+}

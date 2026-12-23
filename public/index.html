@@ -1600,7 +1600,7 @@ function bulletDmg(){return DMG*upDmg;}
 function pct(m){return Math.round((m-1)*100);}
 
 /* ================= waves ================= */
-var VERSION='V3.21';
+var VERSION='V3.25';
 var MAXWAVE=100;
 /* Difficulty is carried by HP, speed, concurrency and spawn rate rather than
    by ever-longer waves, so a late wave is savage but still finishes. */
@@ -2111,6 +2111,58 @@ function sgurgle(t0,f0,f1,dur,vol,rate,ch){
   o.connect(f);f.connect(g);g.connect(sbus(a));
   o.start(T);l.start(T);o.stop(T+dur+0.03);l.stop(T+dur+0.03);
 }
+/* ---- V3.22: rusty metal ----
+   Three more building blocks, for the salvage sounds.
+   screak: a rusty hinge or panel groaning. Friction does not slide, it
+   sticks and slips - a buzz of tiny catches - so this is a sawtooth at that
+   catching rate (tens a second, wandering, slowing as it goes) run through
+   two narrow resonances a non-musical step apart, which is what makes it
+   metal and not a voice, swelling unevenly as the grip comes and goes.
+   sclank: a struck plate - four partials at the ratios a free bar rings at,
+   none of them in tune with each other, the high ones dying first, on a
+   short bright strike.
+   srustle: scrap shifting - dozens of tiny grains of bright noise at random
+   moments, each a few milliseconds, thickest at the start. */
+function screak(t0,dur,vol,r0,r1,bp,q){
+  if(tutQuiet)return;
+  var lv=vol*vmul()*sfxVol();if(!(lv>0.0002))return;
+  var a=ac();if(!a)return;
+  var T=a.currentTime+t0,o=a.createOscillator(),f1=a.createBiquadFilter(),f2=a.createBiquadFilter(),
+      g=a.createGain(),m=a.createGain(),n=28,fc=new Float32Array(n),gc=new Float32Array(n),i,p;
+  q=q||9;
+  for(i=0;i<n;i++){p=i/(n-1);
+    fc[i]=(r0+(r1-r0)*p)*(0.82+Math.random()*0.36);
+    gc[i]=Math.max(0.0001,lv*Math.sin(Math.PI*Math.min(1,p*1.12+0.02))*(1-p*0.35)*(0.5+0.5*Math.random()));}
+  gc[0]=0.0001;gc[n-1]=0.0001;
+  o.type='sawtooth';o.frequency.value=fc[0];
+  try{o.frequency.setValueCurveAtTime(fc,T,dur);}catch(e){}
+  f1.type='bandpass';f1.frequency.value=bp;f1.Q.value=q;
+  f2.type='bandpass';f2.frequency.value=bp*1.57;f2.Q.value=q*1.2;m.gain.value=0.6;
+  g.gain.value=0.0001;
+  try{g.gain.setValueCurveAtTime(gc,T,dur);}catch(e){}
+  o.connect(f1);o.connect(f2);f1.connect(g);f2.connect(m);m.connect(g);g.connect(sbus(a));
+  o.start(T);o.stop(T+dur+0.03);
+}
+function sclank(t0,f,vol,dur){
+  var P=[[1,1,1],[2.76,0.62,0.6],[5.40,0.4,0.38],[8.93,0.24,0.24]],i;
+  for(i=0;i<P.length;i++)stone(t0,f*P[i][0]*(1+Math.random()*0.008),f*P[i][0]*0.985,dur*P[i][2],vol*P[i][1],'sine',0.0008);
+  snoise(t0,0.012,vol*1.3,'bandpass',Math.min(9000,f*6),Math.min(9000,f*6),1.5,0.0004);
+}
+function srustle(t0,dur,vol,n,lo,hi){
+  for(var i=0;i<n;i++){
+    var u=Math.pow(Math.random(),1.5),t=t0+dur*u,fc=lo*Math.pow(hi/lo,Math.random()),
+        d=0.004+Math.random()*0.012,v=vol*(0.4+0.6*Math.random())*(1-u*0.65);
+    snoise(t,d,v,'bandpass',fc,fc*0.9,1.2+Math.random()*2,0.0006);
+  }
+}
+/* a short scrape: grit catching over and over as metal drags on metal,
+   the catches coming a little apart and the pitch dropping */
+function sscrape(t0,dur,vol,f0,f1){
+  var t=0;
+  while(t<dur){var p=t/dur,fc=f0*Math.pow(f1/f0,p);
+    snoise(t0+t,0.010,vol*(0.6+0.4*Math.random())*(1-p*0.4),'bandpass',fc,fc*0.92,4,0.0006);
+    t+=0.011+Math.random()*0.010;}
+}
 /* ---- an alien bursting from the inside ----
    k: 0 a scout, about 0.45 a drone, 1 a brute, 1.6 a boss.
    V3.2: a SPLATTER rather than an explosion. The old one led with a deep
@@ -2269,14 +2321,24 @@ var sfx={
     snoise(0,0.014,0.10,'bandpass',1800+900*f,1800+900*f,3,0.0005);
     snoise(0.06,0.014,0.08,'bandpass',1500+900*f,1500+900*f,3,0.0005);
     stone(0,220+260*f,250+280*f,0.09,0.026,'sawtooth',0.005);},
-  /* salvaged: a heavy clunk with metal ringing, a hydraulic hiss, then a
-     bright two-note all-clear */
-  salvage:function(){
-    stone(0,95,42,0.32,0.26,'sine',0.002);snoise(0,0.28,0.18,'lowpass',1600,90,1.4,0.002);
-    stone(0,410,400,0.40,0.03,'triangle',0.001);stone(0,1030,1020,0.30,0.02,'sine',0.001);
-    snoise(0.10,0.40,0.05,'highpass',3500,2000,0.7,0.03);
-    stone(0.20,784,784,0.20,0.05,'triangle',0.003);
-    stone(0.32,1175,1175,0.35,0.05,'triangle',0.003);stone(0.32,2350,2350,0.30,0.015,'sine',0.003);},
+  /* V3.22 salvaged, as the parts come up: rusty, not shiny. A dull heavy
+     clunk as the wreck gives, a rusted plate struck, a hinge groaning open,
+     scrap shifting and rattling the whole way, and a loose piece dropping
+     back at the end. (It used to finish on a bright two-note chime.) */
+  salvage:function(){var k=1.8;     /* about as loud as the old one, measured */
+    stone(0,90,40,0.30,0.20*k,'sine',0.002);snoise(0,0.22,0.14*k,'lowpass',1300,90,1.2,0.002);
+    sclank(0,300,0.05*k,0.55);
+    screak(0.04,0.62,0.07*k,74,46,1250,9);
+    srustle(0.02,0.85,0.05*k,38,1800,7000);
+    sclank(0.58,470,0.03*k,0.35);snoise(0.58,0.05,0.04*k,'lowpass',900,200,1,0.002);},
+  /* V3.22 a part taken: dragged out with a scrape, clunked home, two clicks
+     of a ratchet locking it, and the scrap rustling round it */
+  salvPick:function(){var k=0.72;
+    sscrape(0,0.16,0.05*k,2600,1500);
+    stone(0.12,120,55,0.18,0.16*k,'sine',0.002);snoise(0.12,0.10,0.10*k,'lowpass',1100,120,1.1,0.002);
+    sclank(0.12,240,0.045*k,0.45);
+    snoise(0.20,0.012,0.06*k,'bandpass',2200,2200,3,0.0005);snoise(0.27,0.012,0.05*k,'bandpass',1900,1900,3,0.0005);
+    srustle(0.04,0.45,0.04*k,16,2000,7000);},
   big:function(){noise(0.34,0.17);beep(150,0.3,0.07,'sawtooth',50);},
   clang:function(){noise(0.05,0.05);beep(190,0.05,0.035,'square',120);},
   /* a pillar breaking on an alien: struck metal - three partials that do
@@ -4205,10 +4267,10 @@ function applySalvage(i,force){
   salvageGrant(salvChoices[i].u);
   /* SCAVENGER: the plate is marked taken and you pick again. The lock goes
      back on so a double tap cannot take the second one by accident. */
-  if(--salvPicks>0){salvChoices[i].taken=true;salvLock=LVL_LOCK;sfx.pick();return true;}
+  if(--salvPicks>0){salvChoices[i].taken=true;salvLock=LVL_LOCK;sfx.salvPick();return true;}
   salvChoices=null;
   invT=Math.max(invT,LVL_INVULN);lvlInvT=LVL_INVULN;
-  state=PLAY;sfx.pick();
+  state=PLAY;sfx.salvPick();
   if(pendLv>0)openLevelUp();
   return true;
 }
@@ -7254,14 +7316,15 @@ function clearanceAt(px,half,cy){
    it reported a carapace taking full damage from a bare shot while the game
    itself blunted it correctly. */
 function applyHit(a,dv){
-  dv*=atkMul();                                /* ATTACK SURGE */
-  dv*=zoneMul();                               /* SALVAGE ENTHUSIAST */
-  dv*=hoverMul();                              /* HOVERCRAFT ENTHUSIAST */
+  /* ATTACK SURGE, SALVAGE ENTHUSIAST, HOVERCRAFT ENTHUSIAST, and BOUNTY
+     HUNTER on a boss. Kept as one factor so OVERKILL can take it back out
+     of what it passes on - see below. */
+  var m=atkMul()*zoneMul()*hoverMul()*(a.t.boss?bountyMul():1);
+  dv*=m;
   /* SUMMON: LIGHTNING - queued, not struck here: this runs inside every
      weapon's own loop over the aliens, and a strike that killed some of
      them there would pull the list out from under it */
   if((itemN.lightning||0)>0&&ltCD<=0&&!ltQ&&state===PLAY){ltQ={a:a,x:a.x,y:a.y+a.t.h/2};ltCD=LT_CD;}
-  if(a.t.boss)dv*=bountyMul();
   if(a.t.dr)dv=Math.max(DMG_MIN,dv-a.t.dr);   /* a flat amount shrugged off */
   if(a.drp)dv=Math.max(DMG_MIN,dv*(1-a.drp)); /* ARMOURED affix */
   a.quiet=0;
@@ -7279,8 +7342,14 @@ function applyHit(a,dv){
      kill. A hop's own kill passes on only what it did not need - with the
      bonus on every hop, two copies grew the chain instead of spending it
      and one kill could clear forty weak aliens. */
+  /* V3.23: what is left over has already had the bonuses above put on it,
+     and the hop goes back through this same function, which would put them
+     on AGAIN. Standing in a salvage zone at +200% that tripled the overflow
+     on every hop - a 33 became 1e27 forty hops later, and those were the
+     long numbers. So it is handed on with the bonuses taken back out: the
+     next alien takes exactly what this one did not need. */
   if((itemN.overkill||0)>0&&hp0>0&&a.hp<0&&okQ.length<OK_QMAX)
-    okQ.push({src:a,x:a.x,y:a.y+a.t.h/2,v:-a.hp*(okHop?1:(1+0.25*(itemN.overkill-1)))});
+    okQ.push({src:a,x:a.x,y:a.y+a.t.h/2,v:-a.hp/m*(okHop?1:(1+0.25*(itemN.overkill-1)))});
   dmgSum+=Math.max(0,dv)+into;               /* a running total, for the tests */
   return {dealt:dv,absorbed:into};
 }
@@ -8114,6 +8183,13 @@ function drawBoardBlock(){
 /* V3.10: THE OPPOSITION became OPPOSITION INDEX and moved under UNLOCKS */
 var MENU_ITEMS=[['ENTER THE VOID','#c86bff'],['UNLOCKS','#5cff5c'],
                 ['OPPOSITION INDEX','#ff8a2b'],['SETTINGS','#ff6b6b']];
+/* V3.24: the downloadable build. Its window hands the page window.vvDesktop
+   (desktop/preload.js) and nothing on the web does, so this same file shows
+   QUIT only where there is a window of its own to close - a browser tab has
+   no business closing itself. V3.25: a small red button in the bottom right
+   corner of the home screen rather than a fifth row - see drawQuitBtn. */
+var DESKTOP=(function(){try{return !!(window.vvDesktop&&typeof window.vvDesktop.quit==='function');}catch(e){return false;}})();
+function quitGame(){try{window.vvDesktop.quit();}catch(e){}}
 /* The hull button is the one row whose frame and whose contents are coloured
    separately: the frame AND the label keep the purple that settings used to
    wear, and the hull you chose shows only in the ship sprite itself. Settings
@@ -8224,6 +8300,15 @@ function drawConfirm(){
   ctx.fillStyle='rgba(3,5,12,0.84)';ctx.fillRect(0,0,W,H);
   var rt=(confirmAct==='retreat'),cc=rt?'#ff8a2b':'#e03b3b',ct=rt?'#ffc690':'#ff9a9a';
   var c=confirmCard();panel(c,cc);
+  /* V3.25: QUIT on the desktop build's home screen asks too */
+  if(confirmAct==='quit'){
+    txt('ARE YOU SURE YOU WANT TO QUIT?',W/2,c.y+16,ct,true);
+    txt('THE GAME WILL CLOSE',W/2,c.y+32,'#5f6a7a',true);
+    var qy=confirmYes(),qn=confirmNo();
+    panel(qy,cc);txt('QUIT',qy.x+Math.round(qy.w/2),qy.y+Math.round((qy.h-FH)/2),ct,true);
+    panel(qn,'#4fc01f');txt('CANCEL',qn.x+Math.round(qn.w/2),qn.y+Math.round((qn.h-FH)/2),'#b9ffa8',true);
+    return;
+  }
   txt(rt?'RETREAT AND END THIS RUN':(confirmAct==='menu'?'LEAVE THIS RUN':'RESTART THIS RUN'),W/2,c.y+12,ct,true);
   txt('KILLS '+kills+'   LASTED '+timeTxt(runSecs()),W/2,c.y+26,'#ffe066',true);
   if(rt)txt((testRun||probed||devMode)?'THE RUN ENDS HERE':'YOUR SCORE STILL COUNTS',W/2,c.y+40,'#7cf0c0',true);
@@ -8639,6 +8724,12 @@ window.addEventListener('keydown',function(e){
   if(askName||(nameIn&&e.target===nameIn))return;
   var k=e.key.toLowerCase();
   if(['arrowleft','arrowright','a','d',' ','tab'].indexOf(k)>=0)e.preventDefault();
+  if(state===MENU&&confirmAct==='quit'){
+    e.preventDefault();
+    if(k==='escape'||k==='n'){sfx.back();confirmAct='';}
+    else if(k==='enter'||k==='y')quitGame();
+    return;
+  }
   keys[k]=true;
   if(k==='f'&&!e.repeat){toggleFS();return;}
   if(k==='m'){onMaster=!onMaster;syncVol();saveSnd();}
@@ -9012,6 +9103,11 @@ function down(e){
      not cancel. */
   /* Full screen first. A touch does not count as permission to go full
      screen until the finger lifts, so on a touchscreen it waits for that. */
+  if(state===MENU&&confirmAct==='quit'){
+    if(inRect(confirmYes(),mx,my))quitGame();
+    else if(inRect(confirmNo(),mx,my)){sfx.back();confirmAct='';}
+    return;
+  }
   var fr=fsRect();
   if(fr&&inRect(fr,mx,my)){
     if(e.type==='touchstart')fsTouch=true;else toggleFS();
@@ -9022,6 +9118,7 @@ function down(e){
     if(devMode){setDev(false);sfx.back();}else{sfx.open();openDevPrompt();}
     return;
   }
+  if(DESKTOP&&state===MENU&&!askName&&inRect(quitRect(),mx,my)){sfx.open();askConfirm('quit');return;}
   if(itemsOpen){itemsPageTap(mx,my);return;}
   if(paneTap(mx,my))return;
   /* the items under the mods open the items page */
@@ -13513,6 +13610,8 @@ var IC_FS   =['###...###','#.......#','#.......#','.........','.........',
               '.........','#.......#','#.......#','###...###'];
 var IC_KEY  =['..###....','.#...#...','.#...#...','..###....','...#.....',
               '...##....','...#.....','...###...','.........'];
+var IC_POWER=['....#....','.#..#..#.','#...#...#','#...#...#','#.......#',
+              '#.......#','#.......#','.#.....#.','..#####..'];
 /* ================= unlocks =================
    Everything there is to fit to a ship, by kind. All of it is open while
    the game is being tested; locks, and the challenges that open them, come
@@ -14036,6 +14135,19 @@ function drawDevBtn(){
     txt('DEV MODE ON',r.x,r.y+r.h+5,'#ffd34d');
     txt(hasMouse()?'CLICK TO TURN OFF':'TAP TO TURN OFF',r.x,r.y+r.h+16,'#8a6d16');
   }
+}
+/* V3.25: QUIT, desktop build only. Bottom right, the corner diagonally
+   across from DEV and under the board's right edge, small and red so it is
+   easy to find and hard to hit by accident on the way to anything else. */
+var QUIT_COL='#ff5c5c',QUIT_HI='#ff9a9a';
+function quitRect(){var w=45,h=17;return {x:W-LB_PAD-w,y:H-5-h,w:w,h:h};}
+function drawQuitBtn(){
+  if(!DESKTOP||askName)return;
+  var r=quitRect(),hov=hasMouse()&&inRect(r,hovX,hovY),col=hov?QUIT_HI:QUIT_COL;
+  panel(r,col,hov?'rgba(70,12,16,0.85)':'rgba(40,8,12,0.7)');
+  var lw=txtW('QUIT'),x0=r.x+Math.round((r.w-(9+4+lw))/2),cy=r.y+Math.round(r.h/2);
+  drawIcon(IC_POWER,x0,cy-4,col);
+  txt('QUIT',x0+13,cy-3,col);
 }
 function openDevPrompt(){
   promptMode='dev';codeMsg='';codeBusy=false;
@@ -15528,7 +15640,7 @@ function drawMenuScreen(al,withShip){
     txt(VERSION,W/2,H-13,'#2e3f58',true);
   ctx.globalAlpha=1;
   if(withShip)drawShipBlock();
-  if(state===MENU){drawFsBtn();drawDevBtn();}
+  if(state===MENU){drawFsBtn();drawDevBtn();drawQuitBtn();if(confirmAct==='quit')drawConfirm();}
 }
 
 /* ================= loop ================= */
@@ -15825,7 +15937,7 @@ window.__E={s:function(){return{state:state,PLAY:PLAY,wi:wi,level:level,secs:run
   opp:function(){return {dev:devMode,seen:JSON.parse(JSON.stringify(OPP_SEEN)),tab:oppTab,sel:oppSel,
     aliens:oppList(0).map(function(t){return {k:oppKey(t),w:t.w,h:t.h,seen:oppSeen(t)};}),
     bosses:oppList(1).map(function(t){return {k:oppKey(t),w:t.w,h:t.h,seen:oppSeen(t)};}),
-    cells:oppList(oppTab).map(function(t,i){return oppCell(i);}),devRect:devRect()};},
+    cells:oppList(oppTab).map(function(t,i){return oppCell(i);}),devRect:devRect(),quitRect:DESKTOP?quitRect():null,confirm:confirmAct,confirmYes:confirmYes(),confirmNo:confirmNo()};},
   ui:function(){return {menu:MENU_ITEMS.map(function(m,i){return {lab:m[0],r:menuRect(i)};}),
     page:(state===SETTINGS&&setPage===0)?pageRows().map(function(r,i){return {lab:r[0],r:pageRect(i)};}):null,
     gp:(state===SETTINGS&&setPage===3)?gpRows().map(function(r,i){return {lab:r[0],r:gpRect(i)};}):null,
