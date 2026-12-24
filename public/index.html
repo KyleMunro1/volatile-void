@@ -348,7 +348,10 @@ function applyW(nw){
   ctx.imageSmoothingEnabled=false;ctx.textBaseline='top';
 }
 window.addEventListener('resize',fit);
-window.addEventListener('orientationchange',function(){setTimeout(fit,120);});
+window.addEventListener('orientationchange',function(){setTimeout(fit,120);
+  /* V3.37: iOS can report the new size late after a turn, and leave the page
+     scrolled a little - fit again once it has settled */
+  setTimeout(function(){try{if(window.scrollX||window.scrollY)window.scrollTo(0,0);}catch(e){}fit();},600);});
 if(window.visualViewport)window.visualViewport.addEventListener('resize',fit);
 /* V3.27: an iPhone does not always say when its layout has settled. Opened
    with no internet the page comes up faster than iOS finishes sizing the
@@ -1655,7 +1658,7 @@ function bulletDmg(){return DMG*upDmg;}
 function pct(m){return Math.round((m-1)*100);}
 
 /* ================= waves ================= */
-var VERSION='V3.36';
+var VERSION='V3.37';
 var MAXWAVE=100;
 /* Difficulty is carried by HP, speed, concurrency and spawn rate rather than
    by ever-longer waves, so a late wave is savage but still finishes. */
@@ -9856,7 +9859,12 @@ function cardDetail(c){
     : '0 \u2192 '+FIELD_BASE+'  FP';
   return 'ABSORBS ONE HIT';                 /* the only 'once' card left */
 }
-function inRect(r,x,y){return x>=r.x&&x<=r.x+r.w&&y>=r.y&&y<=r.y+r.h;}
+/* V3.37: the lit button is drawn a little bigger (kfR), so a tap on that
+   bigger outline counts too. Its edge used to be dead: on a buy card OK is
+   lit from the start, drawn 128 wide but only taking taps across 120. */
+function inRect(r,x,y){
+  if(r&&kfFRf>=0&&kfOn(r))r=kfGrow(r);
+  return x>=r.x&&x<=r.x+r.w&&y>=r.y&&y<=r.y+r.h;}
 /* ================= the touch stick =================
    One finger flies the ship. Put it down anywhere on the screen - anywhere
    that is not a button - and a stick appears under it; slide it and the ship
@@ -9947,6 +9955,7 @@ function down(e){
      which, for MASTER, silently sets the volume to zero and kills all sound. */
   dragChan=-1;dragBoard=false;
   var mx=pxFromEvent(e),my=pyFromEvent(e),i;
+  if(devMode)tapMark={x:mx,y:my,t:performance.now()};   /* V3.37 */
   /* The card is drawn on top of everything, so it must be TESTED against the
      tap before everything, whatever screen is underneath. Sitting lower down
      this function, it never saw a tap while the settings page was open: the
@@ -10081,22 +10090,23 @@ function down(e){
     if(inRect(luBtnRect(0),mx,my)){skipLevel();return;}
     if(inRect(luBtnRect(1),mx,my)){refreshCards();return;}
     for(i=0;i<choices.length;i++){var rc=cardRect(i);
-      if(my>=rc.y&&my<=rc.y+rc.h&&mx>=rc.x&&mx<=rc.x+rc.w){applyChoice(i);return;}}
+      if(inRect(rc,mx,my)){applyChoice(i);return;}}
     return;
   }
   if(state===INFO){sfx.pick();state=infoBack;return;}
   if(state===UNLK){
     if(unlkTab<0){
       for(i=0;i<UNLK_TABS.length;i++)if(inRect(unlkCardRect(i),mx,my)){pressed(unlkCardRect(i));unlkOpen(i);return;}
-      if(inRect(unlkBackRect(),mx,my)){pressed(unlkBackRect());sfx.back();state=MENU;return;}
+      if(inRect(unlkBackHit(),mx,my)){pressed(unlkBackRect());sfx.back();state=MENU;return;}
       return;
     }
     for(i=0;i<UNLK_TABS.length;i++)if(inRect(unlkTab3Rect(i),mx,my)){if(unlkTab!==i){sfx.pick();unlkSel=-1;}unlkTab=i;return;}
-    if(inRect(unlkBackRect(),mx,my)){sfx.back();unlkSel=-1;unlkFoc=-1;unlkTab=-1;return;}
+    if(inRect(unlkBackHit(),mx,my)){pressed(unlkBackRect());sfx.back();unlkSel=-1;unlkFoc=-1;unlkTab=-1;return;}
     if(unlkTab===3){                            /* V3.30: a row, or its BUY */
       for(i=0;i<SHIP_UP.length;i++)if(inRect(shipRowRect(i),mx,my)){pressed(shipBuyRect(i));shipTryBuy(i);return;}
       return;
     }
+    if(unlkSel>=0&&unlkTipR&&fDrawn-unlkTipF<3&&inRect(unlkTipR,mx,my)){unlkSel=-1;sfx.back();return;}
     var uT=unlkTiles();
     for(i=0;i<uT.length;i++)if(inRect(uT[i].r,mx,my)){
       if(unlkSel===i){unlkSel=-1;sfx.back();}else{unlkSel=i;sfx.open();}
@@ -10107,7 +10117,7 @@ function down(e){
   if(state===OPP){
     if(oppSel>=0){sfx.back();oppSel=-1;return;}      /* the card: a tap anywhere closes it */
     for(i=0;i<2;i++)if(inRect(unlkTabRect(i),mx,my)){if(oppTab!==i)sfx.pick();oppTab=i;return;}
-    if(inRect(unlkBackRect(),mx,my)){sfx.back();state=MENU;return;}
+    if(inRect(unlkBackHit(),mx,my)){pressed(unlkBackRect());sfx.back();state=MENU;return;}
     var oL=oppList(oppTab);
     for(i=0;i<oL.length;i++)if(inRect(oppCell(i),mx,my)){sfx.open();oppSel=i;return;}
     return;
@@ -14553,6 +14563,12 @@ function unlkTabRect(i){return {x:Math.round(W/2)-152+i*156,y:40,w:148,h:20};}
    strip an iPhone keeps for its swipe-up bar, so a tap there brought the
    bar up instead of going back. */
 function unlkBackRect(){return {x:10,y:8,w:84,h:22};}
+/* V3.37: on a touch screen BACK also takes taps out into the corner and a
+   little past its edges - a fingertip is a lot bigger than a cursor, and
+   nothing else lives up there (the tabs are tested first, so they keep their
+   own edge). The drawn button does not change. */
+function unlkBackHit(){var r=unlkBackRect();if(hasMouse())return r;
+  return {x:0,y:0,w:r.x+r.w+10,h:r.y+r.h+10};}
 function drawBackBtn(r){
   panel(r,'#3f6490');
   drawIcon(IC_BACK,r.x+9,r.y+Math.round((r.h-9)/2),'#3f6490');
@@ -14690,7 +14706,12 @@ function unlkHoverIdx(T){
    then to the left. On a full grid nowhere is clear, and it goes under the
    tile, or over it near the bottom. */
 var unlkTilesNow=[];
-function unlkTipPlace(t,w,h){
+/* V3.37: where the info box went on the last frame. A tap on it closes it -
+   it used to fall through to whatever tile was hidden underneath and open
+   that one instead. */
+var unlkTipR=null,unlkTipF=-9;
+function unlkTipPlace(t,w,h){var r=unlkTipPlace0(t,w,h);unlkTipR=r;unlkTipF=fDrawn;return r;}
+function unlkTipPlace0(t,w,h){
   var cx=Math.max(6,Math.min(W-6-w,Math.round(t.x+t.w/2-w/2))),
       cy=Math.max(6,Math.min(H-6-h,t.y)),
       cb=Math.max(6,Math.min(H-6-h,t.y+t.h-h)),
@@ -17176,8 +17197,24 @@ function render(){
     try{ctx.drawImage(TRC,0,0);}catch(e){}
     ctx.globalAlpha=1;
   }
+  drawTapMark();                       /* V3.37: Dev Mode only */
   drawIntro();                         /* over everything while it plays */
   bgTrack=false;bgDraw();bgDim=1;
+}
+/* V3.37: in Dev Mode a small cross marks where the game read the last tap
+   or click, for a second and a half. If a phone reads taps in the wrong
+   place, the cross lands somewhere other than under the finger. */
+var tapMark=null;
+function drawTapMark(){
+  if(!devMode||!tapMark)return;
+  var age=(performance.now()-tapMark.t)/1000;
+  if(age>1.5){tapMark=null;return;}
+  var x=Math.round(tapMark.x),y=Math.round(tapMark.y),lab=x+','+y;
+  ctx.globalAlpha=Math.min(1,(1.5-age)/0.4);
+  ctx.fillStyle='#ff2bd6';ctx.fillRect(x-7,y,15,1);ctx.fillRect(x,y-7,1,15);
+  ctx.fillStyle='#ffffff';ctx.fillRect(x,y,1,1);
+  txt(lab,x+txtW(lab)+12>W?x-8-txtW(lab):x+8,y+3,'#ff2bd6');
+  ctx.globalAlpha=1;
 }
 
 /* Where the ship is, and how big, at this point in the flight. Separate from
