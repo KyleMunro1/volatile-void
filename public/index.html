@@ -1658,7 +1658,7 @@ function bulletDmg(){return DMG*upDmg;}
 function pct(m){return Math.round((m-1)*100);}
 
 /* ================= waves ================= */
-var VERSION='V3.44';
+var VERSION='V3.45';
 var MAXWAVE=100;
 /* Difficulty is carried by HP, speed, concurrency and spawn rate rather than
    by ever-longer waves, so a late wave is savage but still finishes. */
@@ -7568,7 +7568,7 @@ var DEB=[
      that read as debris being unreliable rather than as dust being dust, so
      it is solid too - it is only two or three pixels across, so it stops
      nothing, but nothing passes through anything any more. */
-  {k:'dust',   w:30, solid:true },
+  {k:'dust',   w:30, solid:true },   /* V3.45: not placed - see debrisIn */
   {k:'rock',   w:34, solid:true },
   {k:'spar',   w:16, solid:true },
   {k:'cluster',w:14, solid:true },
@@ -7647,7 +7647,13 @@ function debrisIn(ix,iy,out){
        for the widest hulk so nothing pokes through from the far side */
     if(!inMap(px,py,34))continue;
     if(nearWreck(px,py))continue;         /* a wreck's zone is kept clear */
-    out.push(makeDebris(ix,iy,k,px,py));
+    var pc=makeDebris(ix,iy,k,px,py);
+    /* V3.45: the two smallest sizes are gone - dust, the 2 and 3 pixel
+       specks. Its slots are simply left empty, rather than taken out of the
+       draw, so every other piece stays exactly where it was and nothing
+       bigger is added in its place. */
+    if(pc.kind==='dust')continue;
+    out.push(pc);
   }
 }
 
@@ -13962,7 +13968,7 @@ function drawRunHud(){
     ctx.fillStyle=sc;ctx.fillRect(stx,sty+9,Math.round(txtW(st)*Math.min(1,sT[SL[si][0]]/(sMax[SL[si][0]]||SL[si][2]))),1);
     stx+=txtW(st)+10;
   }
-  if(zoneIn){st='SALVAGE ZONE +'+Math.round(ZONE_K*100*itemN.salvzone)+'%';
+  if(zoneIn){st='SALVAGE ZONE +'+Math.round(ZONE_K*100*itemN.salvzone)+'% DMG';   /* V3.45: say what it adds */
     if(stx+txtW(st)>x+rw+70){stx=x;sty+=13;}
     txt(st,stx,sty,ZONE_COL);stx+=txtW(st)+10;}
   if(repairOn){
