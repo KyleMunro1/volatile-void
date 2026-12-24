@@ -817,8 +817,9 @@ function epxUp(src){
 }
 /* The hull letters A/B/C get repainted per theme; the canopy and engine stay. */
 var SHIP_THEMES=[
-  {k:'YELLOW',A:'#fff3a8',B:'#e8c021',C:'#5e4a0b'},
+  /* V3.36: blue first - it is the hull everyone starts in */
   {k:'BLUE',  A:'#8fe9ff',B:'#2b7fe0',C:'#13325e'},
+  {k:'YELLOW',A:'#fff3a8',B:'#e8c021',C:'#5e4a0b'},
   {k:'RED',   A:'#ffb3b3',B:'#e03b3b',C:'#5e1313'},
   /* Green was the brightest hull of the six by a clear margin - its body
      read 138 against 108-113 for blue, red and purple - so the whole
@@ -865,7 +866,7 @@ function shipList(){
   for(i=0;i<SHIP_THEMES.length;i++)if(shipUnlocked(i))o.push(i);
   return o;
 }
-var shipTheme=1;                       /* blue stays the default hull */
+var shipTheme=0;                       /* blue stays the default hull */
 /* stored by name, so reordering the grid never repaints someone's ship */
 try{var _st=localStorage.getItem('vr_ship');
   if(_st!==null)for(var si0=0;si0<SHIP_THEMES.length;si0++)
@@ -875,7 +876,7 @@ try{var _st=localStorage.getItem('vr_ship');
      straight from storage here - this has to happen before the first sprite
      is built, and rebuilding it later from down there crashed the page. */
   var _ac0=null;try{_ac0=JSON.parse(localStorage.getItem('vv_acct')||'null');}catch(e2){}
-  if(SHIP_THEMES[shipTheme].only&&!(_ac0&&_ac0.hull===SHIP_THEMES[shipTheme].k))shipTheme=1;
+  if(SHIP_THEMES[shipTheme].only&&!(_ac0&&_ac0.hull===SHIP_THEMES[shipTheme].k))shipTheme=0;
 }catch(e){}
 for(var ti=0;ti<SHIP_THEMES.length;ti++){
   /* no glint declared means the edge is simply part of the wing */
@@ -1654,7 +1655,7 @@ function bulletDmg(){return DMG*upDmg;}
 function pct(m){return Math.round((m-1)*100);}
 
 /* ================= waves ================= */
-var VERSION='V3.34';
+var VERSION='V3.36';
 var MAXWAVE=100;
 /* Difficulty is carried by HP, speed, concurrency and spawn rate rather than
    by ever-longer waves, so a late wave is savage but still finishes. */
@@ -7007,7 +7008,7 @@ function itemTileRect(i){
   var A=itemsPageArea(),cols=itemPageCols(),rw=cols*(ITP_T+ITP_G)-ITP_G,x=A.x+Math.round((A.w-rw)/2);
   return {x:x+(i%cols)*(ITP_T+ITP_G),y:A.y+24+Math.floor(i/cols)*(ITP_T+ITP_G),w:ITP_T,h:ITP_T};
 }
-function itemsBackRect(){var A=itemsPageArea(),w=Math.min(212,A.w);return {x:Math.round(W/2-w/2),y:H-34,w:w,h:22};}
+function itemsBackRect(){var A=itemsPageArea();return {x:A.x,y:A.y-3,w:80,h:20};}   /* V3.36: top left of the page, beside its title, clear of the iPhone's swipe-up strip */
 function itemsPageCan(){return panesShown()||state===LEVELUP||state===SALV||(state===SETTINGS&&setShowsRun()&&setPage===0)||(state===PLAY&&!autoPlay);}
 function openItemsPage(){
   if(state===PLAY)openSettings();          /* from play it pauses first */
@@ -7070,7 +7071,7 @@ function drawItemsPage(){
     var rows=Math.ceil(L.length/itemPageCols()),dy=A.y+24+rows*(ITP_T+ITP_G)+6,
         dx=A.x+4,dw=A.w-8,tw0=dw-66,
         nl=wrapPlain(it.txt,tw0).length+wrapPlain(it.more,tw0).length+((it.id==='phoenix'&&phoenixSpent>0)?1:0),
-        bot=Math.min(itemsBackRect().y-8,dy+Math.max(56,8+24+nl*10+6+8));
+        bot=Math.min(H-34-8,dy+Math.max(56,8+24+nl*10+6+8));
     col=RARITY[it.r].col;n=itemN[it.id];
     panel({x:dx,y:dy,w:dw,h:bot-dy},col,'#070910');
     ctx.fillStyle=col;ctx.fillRect(dx,dy,3,bot-dy);
@@ -7091,11 +7092,9 @@ function drawItemsPage(){
   if(bl.length){
     var bt='BANISHED: '+bl.map(function(id){var b=itemById(id);return b?b.name:id;}).join(', ');
     var bw=wrapPlain(bt,A.w);
-    for(k=0;k<bw.length;k++)txt(bw[k],W/2,itemsBackRect().y-6-(bw.length-k)*10+2,'#ff9a9a',true);
+    for(k=0;k<bw.length;k++)txt(bw[k],W/2,H-34-6-(bw.length-k)*10+2+24,'#ff9a9a',true);
   }
-  r=itemsBackRect();panel(r,'#3f6490');
-  drawIcon(IC_BACK,r.x+12,r.y+Math.round((r.h-9)/2),'#3f6490');
-  txt('BACK',W/2+8,r.y+Math.round((r.h-FH)/2),'#9fd8ff',true);
+  drawBackBtn(itemsBackRect());
 }
 /* ---- the items you hold, in the build column under the mods ---- */
 /* Only what you own, five to a row and two rows at most - there are more
@@ -8485,7 +8484,7 @@ function setAcct(token,me){
 function signOut(tellServer){
   if(acct&&tellServer)acctCall({op:'logout',token:acct.token},function(){});
   acct=null;saveAcct();playerName='';
-  if(!shipUnlocked(shipTheme))setShipTheme(1);
+  if(!shipUnlocked(shipTheme))setShipTheme(0);
   walSwitch();
   acctChanged();
 }
@@ -8768,7 +8767,7 @@ function shipColour(k){
 }
 function shipTheme4(k){
   for(var i=0;i<SHIP_THEMES.length;i++)if(SHIP_THEMES[i].k===k)return SHIP_THEMES[i];
-  return SHIP_THEMES[1];
+  return SHIP_THEMES[0];
 }
 /* The player's own ship, one canvas pixel per sprite pixel, painted in their
    hull colours. A coloured dot said which colour they picked; this says which
@@ -10160,8 +10159,11 @@ function down(e){
   /* The minimap is the map button now. Latched open, the chart closes when
      it is tapped - the minimap it was opened from is under it. */
   if(state===PLAY&&chartStick&&inRect(chartRect(),mx,my)){toggleChart();return;}
+  /* V3.36: the gear first, and on a touch screen a finger's width round it.
+     It sits 4 pixels under the minimap, so a thumb meant for PAUSE kept
+     landing on the map's bottom edge and opening the chart instead. */
+  if(state===PLAY&&inRect(gearHitRect(),mx,my)){openSettings();return;}
   if(state===PLAY&&mmShown()&&inRect(MM,mx,my)){toggleChart();return;}
-  if(state===PLAY&&inRect(gearRect(),mx,my)){openSettings();return;}
   /* While the bot is flying, the playfield is for watching. The gear above
      still works, and MAIN MENU in there is how you stop it. */
   if(state===PLAY&&autoPlay)return;
@@ -13370,6 +13372,7 @@ function mmShown(){
 /* The gear sits under the minimap whenever the minimap is up, at the x it
    always had, and back in the corner when it is not. */
 function gearRect(){return {x:GEAR.x,y:mmShown()?GEAR_LOW:GEAR_TOP,w:GEAR.w,h:GEAR.h};}
+function gearHitRect(){var r=gearRect(),p=hasMouse()?0:10;return {x:r.x-p,y:r.y-p,w:r.w+2*p,h:r.h+2*p};}
 function mmHover(){return hasMouse()&&state===PLAY&&inRect(MM,hovX,hovY);}
 /* a world point on the minimap; clamped to the rim for the things worth
    knowing the way to even when they are off it */
@@ -14546,7 +14549,15 @@ var MOD_LINE={fire:'EVERY WEAPON FIRES FASTER',dmg:'EVERY HIT FROM EVERY WEAPON'
   pierce:'SHOTS GO THROUGH MORE ALIENS',swift:'A CHANCE TO DODGE ANY HIT COMPLETELY',surge:'SURGES DROP MORE OFTEN',
   size:'BIGGER BLASTS, GAS CLOUDS, LASER BEAMS, PILLARS AND BLACK HOLES',dur:'GAS CLOUDS, LASER BEAMS, BLACK HOLES AND SURGES LAST LONGER'};
 function unlkTabRect(i){return {x:Math.round(W/2)-152+i*156,y:40,w:148,h:20};}
-function unlkBackRect(){return {x:Math.round(W/2)-106,y:H-30,w:212,h:22};}
+/* V3.36: BACK sits in the top-left corner. At the bottom it was inside the
+   strip an iPhone keeps for its swipe-up bar, so a tap there brought the
+   bar up instead of going back. */
+function unlkBackRect(){return {x:10,y:8,w:84,h:22};}
+function drawBackBtn(r){
+  panel(r,'#3f6490');
+  drawIcon(IC_BACK,r.x+9,r.y+Math.round((r.h-9)/2),'#3f6490');
+  txt('BACK',r.x+Math.round(r.w/2)+6,r.y+Math.round((r.h-FH)/2),'#9fd8ff',true);
+}
 function unlkCell(i,cols,top,h,gapY){
   var cw=Math.floor((W-40-12*(cols-1))/cols);
   return {x:20+(i%cols)*(cw+12),y:top+Math.floor(i/cols)*(h+gapY),w:cw,h:h};
@@ -14607,6 +14618,7 @@ function drawUnlkChooser(){
     ls=wrapPlain(UNLK_DESC[i],Math.min(r.w-24,170));   /* the same lines at any width */
     for(k=0;k<ls.length;k++)txt(ls[k],cx,r.y+124+k*10,'#9fb4cf',true);
     txt(how+' TO OPEN',cx,r.y+r.h-18,on?'#ffffff':'#55708f',true);
+    if(i<3)drawBadge(r.x+r.w-10,r.y-5,newCount(UNLK_KIND[i]));   /* V3.35 */
   }
 }
 function unlkTab3Rect(i){var n=UNLK_TABS.length,tw=Math.min(W-40,600),w=Math.floor((tw-8*(n-1))/n);
@@ -14763,15 +14775,14 @@ function drawUnlocks(){
   var i,r,id,c,k,x,T,hi,t,on;
   if(unlkTab<0){
     drawUnlkChooser();
-    r=kfR(unlkBackRect());panel(r,'#3f6490');
-    drawIcon(IC_BACK,r.x+12,r.y+Math.round((r.h-9)/2),'#3f6490');
-    txt('BACK',W/2+8,r.y+Math.round((r.h-FH)/2),'#9fd8ff',true);
+    drawBackBtn(kfR(unlkBackRect()));
     return;
   }
   for(i=0;i<UNLK_TABS.length;i++){
     r=kfR(unlkTab3Rect(i));on=(unlkTab===i);
     panel(r,on?'#ffe066':'#3f6490',on?'#16233c':'rgba(10,15,28,0.6)');
     txt(UNLK_TABS[i],r.x+r.w/2,r.y+Math.round((r.h-FH)/2),on?'#ffe066':'#7fb4e8',true);
+    if(i<3)drawBadge(r.x+r.w-9,r.y-6,newCount(UNLK_KIND[i]));      /* V3.35 */
   }
   var how=hasMouse()?'POINT AT ONE FOR WHAT IT DOES.':'TAP ONE FOR WHAT IT DOES.';
   if(unlkTab===3){
@@ -14804,6 +14815,7 @@ function drawUnlocks(){
       var tag=id==='mg'?'STARTING WEAPON':(wl?'LOCKED':(START_WPN[id]?'STARTER PACK':'UNLOCKED'));
       txt(tag,r.x+r.w-8-txtW(tag),r.y+wy0,id==='mg'?C_GOLD:(wl?'#ff9a9a':'#5ce07a'));
       if(!tight){ctx.fillStyle=c;ctx.fillRect(r.x+92,r.y+wbar,14,2);}   /* no room under the name for it on four rows */
+      if(isNew('w',id))drawNewTag(r.x+6,r.y-6);                     /* V3.35 */
       if(wl){
         /* what it asks for, and how far along you are, in place of the lines */
         var wf=ulFoot('w',id,r.w-100,true),wy=r.y+wl0;
@@ -14834,7 +14846,7 @@ function drawUnlocks(){
       }
     }
   }else{
-    T=unlkTiles();hi=unlkHoverIdx(T);
+    T=unlkTiles();hi=unlkHoverIdx(T);var newTags=[];
     txt(unlkTab===1?'YOUR FIRST '+shipLv('ms')+' ARE YOURS FOR THE RUN. '+how:
                     'ITEMS COME FROM SHARDS - KILLS GIVE FRAGMENTS. '+how,W/2,68,'#55708f',true);
     for(i=0;i<T.length;i++){
@@ -14848,6 +14860,7 @@ function drawUnlocks(){
         ctx.globalAlpha=1;
         if(ml)drawIcon(IC_LOCK,r.x+r.w-10,r.y+3,'#ff9a9a');      /* V3.33: not earned yet */
         txt(t.mod.name,r.x+r.w/2,r.y+r.h-17,ml?'#55708f':c,true);
+        if(isNew('m',t.mod.id))drawNewTag(r.x-3,r.y-6);                /* V3.35 */
       }else{
         c=RARITY[t.item.r].col;
         if(t.rowLab)txt(t.rowLab,t.rowX,r.y+Math.round(r.h/2)-3,c);
@@ -14860,11 +14873,11 @@ function drawUnlocks(){
         /* V3.32: a power not unlocked yet is padlocked */
         if(itemLocked(t.item))drawIcon(IC_LOCK,r.x+r.w-10,r.y+3,'#ff9a9a');
       }
+      if(t.item&&isNew('i',t.item.id))newTags.push(t.r);              /* V3.35: drawn over the row */
     }
+    newTags.forEach(function(q){drawNewTag(q.x-3,q.y-6);});
   }
-  r=kfR(unlkBackRect());panel(r,'#3f6490');
-  drawIcon(IC_BACK,r.x+12,r.y+Math.round((r.h-9)/2),'#3f6490');
-  txt('BACK',W/2+8,r.y+Math.round((r.h-FH)/2),'#9fd8ff',true);
+  drawBackBtn(kfR(unlkBackRect()));
   if((unlkTab===1||unlkTab===2)&&hi>=0){unlkTilesNow=T;t=T[hi];if(t.mod)drawModTip(t.mod,t.r);else drawItemTip(t.item,t.r);}
 }
 
@@ -15134,6 +15147,52 @@ function drawUlToasts(){
   txt(nm,R.x+38,R.y+16,c);
   ctx.globalAlpha=1;
 }
+/* ================= NEW! (V3.35) =================
+   Anything unlocked, and any alien or boss met, is NEW! until you have
+   looked at it: a gold count on UNLOCKS and OPPOSITION INDEX on the menu,
+   on each section and tab holding something new, and a gold NEW! on the
+   thing itself. A page's NEW!s go once you leave that page - you saw them
+   while it was up. Kept on this device: what you have looked at here. The
+   starter pack is never new; a summon is new from its boss's first kill. */
+var UL_ACK={},OPP_ACK={},ackCur='',UNLK_KIND=['w','m','i'];
+try{OPP_ACK=JSON.parse(localStorage.getItem('vv_oack')||'{}')||{};}catch(e){OPP_ACK={};}
+function ackLoad(){var k='vv_ack_'+walCur;if(ackCur===k)return;ackCur=k;
+  try{UL_ACK=JSON.parse(localStorage.getItem(k)||'{}')||{};}catch(e){UL_ACK={};}}
+function ackSave(){try{if(ackCur)localStorage.setItem(ackCur,JSON.stringify(UL_ACK));localStorage.setItem('vv_oack',JSON.stringify(OPP_ACK));}catch(e){}}
+function newKey(k,id){
+  if(k==='i'){var it=itemById(id);if(it&&it.summon)return 'fk:'+it.summon;}
+  var r=ulReq(k,id);return r?ulKey(r):'';
+}
+function isNew(k,id){ackLoad();var key=newKey(k,id);return !!key&&!!WAL.buys[key]&&!UL_ACK[key];}
+function newList(k){return k==='i'?ITEMS.map(function(it){return it.id;}):k==='m'?unlkMods().map(function(u){return u.id;}):W_ORDER.slice();}
+function newCount(k){var n=0;newList(k).forEach(function(id){if(isNew(k,id))n++;});return n;}
+function newCountAll(){return newCount('w')+newCount('m')+newCount('i');}
+function ackKind(k){var ch=false;newList(k).forEach(function(id){if(isNew(k,id)){UL_ACK[newKey(k,id)]=1;ch=true;}});if(ch)ackSave();}
+function oppNew(t){var k=oppKey(t);return !!OPP_SEEN[k]&&!OPP_ACK[k];}
+function oppNewCount(tab){var n=0;oppList(tab).forEach(function(t){if(oppNew(t))n++;});return n;}
+function ackOpp(tab){var ch=false;oppList(tab).forEach(function(t){if(oppNew(t)){OPP_ACK[oppKey(t)]=1;ch=true;}});if(ch)ackSave();}
+/* leaving a page, or the screen, is what clears it */
+var newLastU=-9,newLastO=-9;
+function newTick(){
+  var u=state===UNLK?unlkTab:-9,o=state===OPP?oppTab:-9;
+  if(u!==newLastU){if(newLastU>=0&&newLastU<=2)ackKind(UNLK_KIND[newLastU]);newLastU=u;}
+  if(o!==newLastO){if(newLastO>=0)ackOpp(newLastO);newLastO=o;}
+}
+/* the count: gold, on a corner */
+function drawBadge(x,y,n){
+  if(!(n>0))return;
+  var s=n>9?'9+':String(n),w=Math.max(11,txtW(s)+6),h=11;x=Math.round(x);y=Math.round(y);
+  ctx.fillStyle='#1a1206';ctx.fillRect(x-1,y-1,w+2,h+2);
+  ctx.fillStyle=C_GOLD;ctx.fillRect(x,y,w,h);
+  txt(s,x+Math.round(w/2),y+2,'#1a1206',true);
+}
+/* NEW! over a corner, bobbing a pixel so it catches the eye */
+function drawNewTag(x,y){
+  var s='NEW!',w=txtW(s)+6,b=Math.round(Math.sin(performance.now()/170));x=Math.round(x);y=Math.round(y)+b;
+  ctx.fillStyle='rgba(12,9,2,0.94)';ctx.fillRect(x,y,w,11);
+  ctx.fillStyle=C_GOLD;ctx.fillRect(x,y,w,1);ctx.fillRect(x,y+10,w,1);
+  txt(s,x+3,y+2,C_GOLD);
+}
 /* ================= GOLD (V3.30) =================
    The game's one currency, earned by runs and spent on the ship: more
    weapon and mod slots, refreshes, skips and banishes, the Gold Contract,
@@ -15228,7 +15287,7 @@ function flameOwned(i){
 }
 /* off anything this purse does not own, back to the free ones */
 function cosmeticCheck(){
-  if(!hullOwned(shipTheme))setShipTheme(1);
+  if(!hullOwned(shipTheme))setShipTheme(0);
   if(!flameOwned(flameTheme))setFlameTheme(0);
 }
 /* Whose purse: called at start-up and whenever the account changes. */
@@ -15649,6 +15708,7 @@ function drawOpp(){
     r=kfR(unlkTabRect(i));var on=(oppTab===i);
     panel(r,on?'#ffe066':'#3f6490',on?'#16233c':'rgba(10,15,28,0.6)');
     txt((i?'BOSSES  ':'ALIENS  ')+oppCount(i)+'/'+oppList(i).length,r.x+r.w/2,r.y+Math.round((r.h-FH)/2),on?'#ffe066':'#7fb4e8',true);
+    drawBadge(r.x+r.w-9,r.y-6,oppNewCount(i));                     /* V3.35 */
   }
   txt(devMode?'DEV MODE - SHOWING EVERYTHING':
       (hasMouse()?'MEET ONE IN A RUN TO REVEAL IT. CLICK ONE YOU HAVE MET.':'MEET ONE IN A RUN TO REVEAL IT. TAP ONE YOU HAVE MET.'),
@@ -15660,9 +15720,9 @@ function drawOpp(){
     oppSprite(t,r.x+r.w/2,r.y+(r.h-14)/2+2,gn,seen);
     txt(seen?oppName(t):'???',r.x+r.w/2,r.y+r.h-12,seen?t.col:'#3a4456',true);
   }
-  r=kfR(unlkBackRect());panel(r,'#3f6490');
-  drawIcon(IC_BACK,r.x+12,r.y+Math.round((r.h-9)/2),'#3f6490');
-  txt('BACK',W/2+8,r.y+Math.round((r.h-FH)/2),'#9fd8ff',true);
+  /* V3.35: first met and not looked at yet - over the grid, after it */
+  for(i=0;i<L.length;i++)if(oppNew(L[i])){r=oppSel<0?kfR(oppCell(i)):oppCell(i);drawNewTag(r.x-3,r.y-6);}
+  drawBackBtn(kfR(unlkBackRect()));
   if(oppSel>=0&&oppSel<L.length)drawOppCard(L[oppSel],oppSel);
 }
 function drawOppCard(t,i){
@@ -17197,6 +17257,9 @@ function drawMenuScreen(al,withShip){
       else if(mlab==='OPPOSITION INDEX')drawIcon(IC_ALIEN,mr.x+12,icy-4,ch);
       else drawGear(ch,mr.x+19,icy);
       txt(mlab,mr.x+Math.round(mr.w/2),icy-3,ch,true);
+      /* V3.35: something new behind it */
+      if(mlab==='UNLOCKS')drawBadge(mr.x+mr.w-9,mr.y-5,newCountAll());
+      else if(mlab==='OPPOSITION INDEX')drawBadge(mr.x+mr.w-9,mr.y-5,oppNewCount(0)+oppNewCount(1));
     }
     if(acct)txt('SIGNED IN AS '+acct.name,W/2,H-24,'#5f6a7a',true);
     else{var mfr=menuFootRect(),mfh=hasMouse()&&inRect(mfr,hovX,hovY);
@@ -17303,6 +17366,7 @@ function frameBody(now){
   if(uiT>0)uiT=Math.max(0,uiT-dt);
   if(fsMsgT>0)fsMsgT=Math.max(0,fsMsgT-dt);
   updateUlToasts(dt);
+  newTick();                         /* V3.35: what has been looked at */
   if(window.__slow){var _a=performance.now();for(var s0=0;s0<steps;s0++)update(dt/steps);var _b=performance.now();render();
     var _c=performance.now();
     if(_c-_a>16)window.__slow.push({at:+runT.toFixed(1),upd:+(_b-_a).toFixed(1),
