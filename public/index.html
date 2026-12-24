@@ -1658,7 +1658,7 @@ function bulletDmg(){return DMG*upDmg;}
 function pct(m){return Math.round((m-1)*100);}
 
 /* ================= waves ================= */
-var VERSION='V3.43';
+var VERSION='V3.44';
 var MAXWAVE=100;
 /* Difficulty is carried by HP, speed, concurrency and spawn rate rather than
    by ever-longer waves, so a late wave is savage but still finishes. */
@@ -15424,6 +15424,8 @@ var GOLD_BOSS={'INFERNO':150,'GLACIER':250,'THORNHEART':400,'TEMPEST':550,'CYCLO
 var C_COIN='#ffd34d',C_COIN_DK='#a8740f',C_COIN_HI='#fff6c8';
 /* The Ship page, top to bottom. base is what every new player starts
    with; each price buys the next level, in order. */
+/* V3.44: GOLD CONTRACT pays 10% a level (it was 5%) - 50% at all five */
+var GC_STEP=10;
 var SHIP_UP=[
   {id:'ws',name:'WEAPON SLOTS',base:2,price:[1500,15000],col:'#ff7a59',
    line:'GUNS FITTED AT ONCE. THE MACHINE GUN ALWAYS TAKES THE FIRST.'},
@@ -15436,7 +15438,7 @@ var SHIP_UP=[
   {id:'bn',name:'BANISHES',base:0,price:[1000,4000,12000],col:'#ff9a9a',
    line:'ITEMS YOU CAN TAKE OUT OF A RUN AS THEY COME UP.'},
   {id:'gc',name:'GOLD CONTRACT',base:0,price:[10000,20000,30000,40000,50000],col:C_COIN,
-   line:'+5% GOLD FROM EVERY RUN FOR EACH LEVEL.'}
+   line:'+'+GC_STEP+'% GOLD FROM EVERY RUN FOR EACH LEVEL.'}
 ];
 /* the default hull (BLUE) and flame (ORANGE) are free, as is a personal hull */
 var HULL_PRICE={YELLOW:2500,GREEN:2500,RED:5000,ORANGE:5000,PURPLE:10000};
@@ -15584,8 +15586,8 @@ function goldAward(){
     if(first){fk.push(nm);b*=2;}
     bosses.push({nm:nm,g:b,first:first});bG+=b;
   }
-  var vol=Math.round(RG.vol),gc=shipLv('gc'),sub=aG+bG+vol,con=Math.round(sub*0.05*gc);
-  RS={ok:ok,rows:rows,bosses:bosses,aG:aG,bG:bG,vol:vol,con:con,gcPct:gc*5,
+  var vol=Math.round(RG.vol),gc=shipLv('gc'),sub=aG+bG+vol,con=Math.round(sub*GC_STEP/100*gc);
+  RS={ok:ok,rows:rows,bosses:bosses,aG:aG,bG:bG,vol:vol,con:con,gcPct:gc*GC_STEP,
       total:sub+con,before:walBal(),t0:performance.now(),done:false,tick:-1,chimed:false};
   if(ok){
     var rid=Date.now().toString(36)+Math.random().toString(36).slice(2,10);
@@ -15773,7 +15775,7 @@ function shipRowRect(i){
 function shipBuyRect(i){var r=shipRowRect(i),w=108;return {x:r.x+r.w-w-6,y:r.y+Math.round((r.h-20)/2),w:w,h:20};}
 function shipOrd(n){return n+(n===1?'ST':n===2?'ND':n===3?'RD':'TH');}
 function shipNow(id){var n=shipLv(id);
-  if(id==='gc')return n?'+'+n*5+'% GOLD':'NONE YET';
+  if(id==='gc')return n?'+'+n*GC_STEP+'% GOLD':'NONE YET';
   if(id==='ws'||id==='ms')return n+' OF '+shipMax(id);
   return n===0?'NONE YET':n+' A RUN';}
 function shipBuyTitle(id){var n=shipLv(id)+1;
@@ -15784,7 +15786,7 @@ function shipBuyTitle(id){var n=shipLv(id)+1;
   if(id==='bn')return n===1?'BUY YOUR FIRST BANISH?':'BUY A '+shipOrd(n)+' BANISH?';
   return 'BUY GOLD CONTRACT LEVEL '+n+'?';}
 function shipBuySub(id){var n=shipLv(id)+1;
-  if(id==='gc')return '+'+n*5+'% GOLD FROM EVERY RUN FROM NOW ON';
+  if(id==='gc')return '+'+n*GC_STEP+'% GOLD FROM EVERY RUN FROM NOW ON';
   if(id==='ws'||id==='ms')return n+' '+(id==='ws'?'WEAPON':'MOD')+' SLOTS EVERY RUN';
   return n+' '+(id==='rf'?(n===1?'REFRESH':'REFRESHES'):id==='sk'?(n===1?'SKIP':'SKIPS'):(n===1?'BANISH':'BANISHES'))+' EVERY RUN';}
 function shipTryBuy(i){
