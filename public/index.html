@@ -1654,7 +1654,7 @@ function bulletDmg(){return DMG*upDmg;}
 function pct(m){return Math.round((m-1)*100);}
 
 /* ================= waves ================= */
-var VERSION='V3.33';
+var VERSION='V3.34';
 var MAXWAVE=100;
 /* Difficulty is carried by HP, speed, concurrency and spawn rate rather than
    by ever-longer waves, so a late wave is savage but still finishes. */
@@ -14612,12 +14612,24 @@ function drawUnlkChooser(){
 function unlkTab3Rect(i){var n=UNLK_TABS.length,tw=Math.min(W-40,600),w=Math.floor((tw-8*(n-1))/n);
   return {x:Math.round(W/2-(n*w+8*(n-1))/2)+i*(w+8),y:40,w:w,h:20};}
 function unlkMods(){return UPGRADES.filter(function(u){return !u.off&&u.kind!=='once';});}
+/* V3.33: on the Unlocks pages, the starter pack first, then whatever you
+   have earned since, then what is still locked - each group in its usual
+   order - so a padlock never sits between two things you have */
+function ulRank(k,id){
+  if(k==='i'){var it=itemById(id);if(it&&itemLocked(it))return 2;}
+  else if(!ulHave(k,id))return 2;
+  return ulStarter(k,id)?0:1;
+}
+function ulSort(L,k,idOf){
+  return L.map(function(x,i){return {x:x,i:i,r:ulRank(k,idOf(x))};})
+    .sort(function(a,b){return a.r-b.r||a.i-b.i;}).map(function(o){return o.x;});
+}
 /* The tiles on the page you are on, each with where it is and what it is,
    so drawing, pointing and tapping all agree on one layout. */
 function unlkTiles(){
   var out=[],i,r,top=80,bot=H-38;
   if(unlkTab===1){
-    var mods=unlkMods(),cols=5,rows=Math.ceil(mods.length/cols),gap=8,
+    var mods=ulSort(unlkMods(),'m',function(u){return u.id;}),cols=5,rows=Math.ceil(mods.length/cols),gap=8,
         h=Math.min(74,Math.floor((bot-top-(rows-1)*gap)/rows)),last=mods.length-(rows-1)*cols,
         y0=top+Math.floor((bot-top-(rows*h+(rows-1)*gap))/2);
     for(i=0;i<mods.length;i++){
@@ -14640,7 +14652,7 @@ function unlkTiles(){
       if(k<sz.length-1)per=Math.min(UNLK_ITEMS_ROW,per);
       lines=[];
       for(rr=0;rr<4;rr++){
-        its=ITEMS.filter(function(it){return it.r===rr;});
+        its=ulSort(ITEMS.filter(function(it){return it.r===rr;}),'i',function(it){return it.id;});
         for(q=0;q<its.length;q+=per)lines.push({rr:rr,its:its.slice(q,q+per),first:q===0});
       }
       if(per>=UNLK_ITEMS_ROW&&lines.length*S+(lines.length-1)*gy<=bot-top)break;
@@ -14774,8 +14786,9 @@ function drawUnlocks(){
        icon in its well, the name with its tag beside it, and the lines. */
     var WROWS=Math.ceil(W_ORDER.length/2),WCG=WROWS>3?3:7,WCH=WROWS>3?Math.floor((195-(WROWS-1)*WCG)/WROWS):58,
         tight=WCH<50,wy0=tight?5:7,wbar=tight?13:17,wl0=tight?17:23,wlp=tight?9:10,wpad=tight?5:7;
-    for(i=0;i<W_ORDER.length;i++){
-      id=W_ORDER[i];c=WEAPONS[id].col;r=unlkCell(i,2,80,WCH,WCG);
+    var WL=ulSort(W_ORDER,'w',function(x){return x;});
+    for(i=0;i<WL.length;i++){
+      id=WL[i];c=WEAPONS[id].col;r=unlkCell(i,2,80,WCH,WCG);
       if(i===W_ORDER.length-1&&W_ORDER.length%2===1)r.x=Math.round((W-r.w)/2);
       var wl=wLocked(id);
       panel(r,wl?'#3a4a68':c,'rgba(10,15,28,0.85)');
