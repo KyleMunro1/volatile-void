@@ -1658,7 +1658,7 @@ function bulletDmg(){return DMG*upDmg;}
 function pct(m){return Math.round((m-1)*100);}
 
 /* ================= waves ================= */
-var VERSION='V3.40';
+var VERSION='V3.42';
 var MAXWAVE=100;
 /* Difficulty is carried by HP, speed, concurrency and spawn rate rather than
    by ever-longer waves, so a late wave is savage but still finishes. */
@@ -2233,6 +2233,101 @@ function sscrape(t0,dur,vol,f0,f1){
    lower, wetter and spray further. Held to a handful in any eighth of a
    second so a black hole emptying a crowd swells rather than turning to
    mush. */
+/* V3.41: every alien dies on a sound of its own, out of its element - fire
+   whumps and crackles, ice shatters and tinkles, a flower pops in a rustle
+   of petals, a beetle's shell crunches, lightning zaps, wind gusts away,
+   rock crumbles. Two or three of an element share its character and differ
+   in weight and detail. Each is levelled (offline renders, ear-weighted) to
+   the splatter its size used to get, so nothing jumps out of the mix, and
+   they share the splatter's gate: a handful in any eighth of a second. */
+function kgate(k){
+  var a=ac();if(!a||tutQuiet)return false;
+  var now=a.currentTime,i;
+  for(i=goreLog.length-1;i>=0;i--)if(now-goreLog[i]>0.12||now<goreLog[i])goreLog.splice(i,1);
+  if(goreLog.length>=(k>=1?6:4))return false;
+  goreLog.push(now);return true;
+}
+function rnd(a,b){return a+Math.random()*(b-a);}
+/* little bright grains of noise, scattered across a window: crackle, rubble, petals */
+function kgrains(n,t0,span,vol,ft,f0,f1,d0,d1,q){
+  for(var i=0;i<n;i++){var f=rnd(f0,f1);snoise(t0+Math.pow(Math.random(),1.4)*span,rnd(d0,d1),vol*(1-0.4*i/n),ft,f,f*0.8,q||1.5,0.0004);}
+}
+/* glassy tinkles: short sine pings */
+function ktink(n,t0,span,vol,f0,f1,d0,d1){
+  for(var i=0;i<n;i++){var f=rnd(f0,f1);stone(t0+Math.pow(Math.random(),1.5)*span,f,f*0.97,rnd(d0,d1),vol*(1-0.35*i/n),'sine',0.0005);}
+}
+var KILL_SND={
+  /* fire */
+  scout:function(v){   /* EMBER: a small whump and a few sparks */
+    snoise(0,0.12,0.45*v,'lowpass',2800,500,1.5,0.002);
+    stone(0,240,90,0.08,0.12*v,'sine',0.002);
+    kgrains(6,0.005,0.08,0.20*v,'highpass',3000,6000,0.004,0.009,0.7);},
+  drone:function(v){   /* CINDER: a deeper whoomph, more crackle, a hiss as it goes out */
+    snoise(0,0.22,0.32*v,'lowpass',1800,160,1.8,0.003);
+    stone(0,150,55,0.14,0.16*v,'triangle',0.002);
+    kgrains(8,0.005,0.14,0.10*v,'highpass',2500,6000,0.004,0.01,0.7);
+    snoise(0.03,0.18,0.06*v,'highpass',6500,4000,0.5,0.01);},
+  /* frost */
+  brute:function(v){   /* ICEBERG: a crack, a crunch of ice and shards raining down */
+    snoise(0,0.02,0.35*v,'highpass',3000,2000,0.8,0.0005);
+    snoise(0.005,0.16,0.28*v,'bandpass',1100,300,2,0.002);
+    stone(0,110,45,0.22,0.22*v,'sine',0.002);
+    ktink(9,0.01,0.18,0.045*v,2600,6800,0.05,0.13);},
+  splitter:function(v){/* ICICLE: a bright snap, a falling chime and a scatter of tinkles */
+    snoise(0,0.035,0.30*v,'bandpass',4200,2600,2.5,0.0005);
+    stone(0,1760,1320,0.14,0.07*v,'triangle',0.001);
+    stone(0,200,90,0.06,0.10*v,'sine',0.001);
+    ktink(6,0.005,0.10,0.05*v,3000,7000,0.04,0.08);},
+  mite:function(v){    /* FLURRY: a puff of snow and a sparkle - light, there are a lot of them */
+    snoise(0,0.05,0.12*v,'highpass',5000,3000,0.7,0.001);
+    ktink(3,0,0.04,0.045*v,4500,8000,0.03,0.05);},
+  /* nature */
+  knitter:function(v){ /* BLOOM: a soft rising pop in a rustle of petals */
+    stone(0,320,760,0.05,0.16*v,'sine',0.001);
+    snoise(0,0.09,0.25*v,'lowpass',2200,600,1,0.002);
+    kgrains(8,0.01,0.12,0.20*v,'bandpass',1800,4000,0.015,0.035,3);
+    stone(0.02,1046,1046,0.12,0.03*v,'sine',0.002);},
+  carapace:function(v){/* BEETLE: the shell cracks and crunches, a knock and a squish */
+    snoise(0,0.02,0.60*v,'bandpass',2600,1800,1.5,0.0003);
+    kgrains(9,0.004,0.10,0.35*v,'bandpass',800,2200,0.012,0.03,2);
+    stone(0,140,60,0.12,0.16*v,'triangle',0.001);
+    snoise(0.01,0.10,0.25*v,'bandpass',1400,500,3,0.002);},
+  /* lightning */
+  diver:function(v){   /* BOLT: a zap, a buzz and a snap of sparks */
+    snoise(0,0.02,0.22*v,'highpass',4000,2500,0.7,0.0003);
+    stone(0,1400,180,0.09,0.09*v,'sawtooth',0.0005);
+    stone(0,95,95,0.07,0.06*v,'square',0.001);
+    kgrains(4,0.004,0.06,0.12*v,'highpass',5000,8000,0.004,0.01,0.7);},
+  bulwark:function(v){ /* DYNAMO: a longer discharge and a roll of thunder after it */
+    snoise(0,0.03,0.40*v,'highpass',3500,2000,0.7,0.0003);
+    stone(0,1000,70,0.20,0.10*v,'sawtooth',0.0005);
+    stone(0.005,2600,400,0.06,0.05*v,'square',0.0005);
+    kgrains(9,0.004,0.14,0.22*v,'highpass',3000,8000,0.004,0.012,0.7);
+    snoise(0.02,0.35,0.22*v,'lowpass',700,70,1,0.01);},
+  /* wind */
+  phantom:function(v){ /* WISP: a breathy, whistling sigh blowing away */
+    snoise(0,0.05,0.12*v,'lowpass',1500,600,1,0.002);
+    snoise(0,0.28,0.22*v,'bandpass',700,2600,6,0.02);
+    stone(0,880,1480,0.22,0.035*v,'sine',0.02);},
+  gale:function(v){    /* GALE: a gust that rises and drops away, with a whistle in it */
+    stone(0,160,70,0.07,0.10*v,'sine',0.002);
+    snoise(0,0.16,0.26*v,'bandpass',500,1800,1.6,0.03);
+    snoise(0.12,0.20,0.18*v,'bandpass',1800,600,1.6,0.01);
+    stone(0.02,1250,700,0.25,0.03*v,'sine',0.02);},
+  /* meteor */
+  colossus:function(v){/* ASTEROID: a deep boom and rock crumbling apart */
+    snoise(0,0.03,0.50*v,'bandpass',1800,900,1,0.0005);
+    stone(0,85,32,0.45,0.26*v,'sine',0.003);
+    snoise(0,0.45,0.30*v,'lowpass',1400,90,1,0.003);
+    kgrains(10,0.01,0.30,0.30*v,'bandpass',400,1400,0.02,0.05,2);},
+  comet:function(v){   /* COMET: a fiery burst - boom, a rush of flame, crackle and rubble */
+    stone(0,120,45,0.30,0.22*v,'sine',0.003);
+    snoise(0,0.28,0.24*v,'lowpass',2600,180,1.2,0.004);
+    kgrains(6,0.005,0.15,0.09*v,'highpass',3000,6000,0.004,0.01,0.7);
+    kgrains(4,0.02,0.18,0.10*v,'bandpass',300,800,0.02,0.04,2);}
+};
+/* each one's level against the splatter of its size: measured, see above */
+var KILL_V={scout:1.27,drone:1.23,brute:1.62,splitter:1.05,mite:1.51,knitter:1.78,carapace:3.2,diver:1.45,bulwark:1.95,phantom:1.82,gale:2.11,colossus:2.6,comet:1.50};
 var goreLog=[];
 function gore(k){
   var a=ac();if(!a||tutQuiet)return;
@@ -2716,6 +2811,15 @@ var sfx={
    tenth of a second. The rare ones (a level, a boss, a menu click) never
    come near either limit. sfxN counts what actually played, for the tests. */
 var SFX_GAP=0.035,SFX_BUDGET=14,sfxLast={},sfxWin=0,sfxWinN=0,sfxN={},sfxSkip=0;
+/* V3.41: each alien's death sound is its own entry - kill_scout, kill_gale
+   and so on - so each kind gets its own place under the gate, as the three
+   sizes of splatter did. Added here, before the gate wraps everything. */
+(function(){var key;for(key in KILL_SND)(function(key){
+  sfx['kill_'+key]=function(){var t=TYPES[key],k=t&&t.w>=34?1:(t&&t.w>=24?0.45:0);
+    if(!kgate(k))return;KILL_SND[key](KILL_V[key]||1);};})(key);})();
+/* the alien's own sound, or the splatter of its size for anything without one */
+function killSfx(t){var f=t&&sfx['kill_'+t.key];if(f){f();return;}
+  if(t&&t.w>=34)sfx.killBrute();else if(t&&t.w>=24)sfx.killDrone();else sfx.killScout();}
 (function(){
   var k;
   for(k in sfx)(function(name,f){
@@ -4867,7 +4971,7 @@ var ITEMS=[
      rows:['..........YO','.........YOF','........YOF.','.......YOF..','......OOF...','...rRWO.....','..rRRRRO....','.rRRrRRY....','.rRRRRRO....','.rrRRRr.....','..rrrr......','............']}},
   /* V3.32: the three new elements' powers, each unlocked by its boss */
   {id:'fireup',    name:'SUMMON: FIRE',      r:3,summon:'INFERNO',
-   txt:'EVERY 20 SECONDS A RING OF FIRE BURSTS OUT FROM YOUR SHIP AND SETS EVERY ALIEN IT TOUCHES BURNING FOR 5 SECONDS.',
+   txt:'EVERY 20 SECONDS A WAVE OF FIRE SPREADS OUT FROM YOUR SHIP ACROSS THE WHOLE MAP, SETTING EVERY ALIEN IT REACHES BURNING FOR 5 SECONDS.',
    more:'EACH ONE YOU OWN: 3 SECONDS SOONER.',
    art:{pal:{R:'#e0301e',Y:'#ffb03a',W:'#ffe066'},
      rows:['.....R......','....RR......','....RYR.....','...RYYR..R..','..RYYYYR.RR.','..RYWWYYRYR.','.RYYWWWYYYR.','.RYYWWWWYYR.','.RYYYWWYYYR.','..RYYYYYYR..','...RRYYRR...','............']}},
@@ -5072,7 +5176,9 @@ function drawBolts(){
 
 /* ---- V3.32: SUMMON: FIRE, ROOT and TORNADO ----
    On the same clock as the frost: every 20 seconds, 3 sooner a copy.
-   FIRE     a ring that sets everything it touches burning for 5 seconds
+   FIRE     a wave that sets everything it reaches burning for 5 seconds.
+            V3.41: it runs out like the frost - past the screen, and then
+            everything on the map is caught - where it used to stop 180 out
    ROOT     vines that root everything near you for 3 seconds, hurting it
             while it is held
    TORNADO  six tornadoes spinning out from the ship, one each way, 60
@@ -5090,7 +5196,8 @@ function updateSummons(dt){
   if(respawnT<=0)for(id in smCD){if(!((itemN[id]||0)>0))continue;
     smCD[id]-=dt;
     if(smCD[id]<=0){smCD[id]=smGap(id);smN++;
-      if(id==='fireup'){smFx.push({k:'fire',x:ship.x,y:ship.y,r:0,max:FI_R*sizeMul()});sfx.chestFire();}
+      if(id==='fireup'){var fcr=[];for(j=0;j<120;j++)fcr.push([Math.random()*6.2832,Math.random(),Math.random()*6.2832]);
+        smFx.push({k:'fire',x:ship.x,y:ship.y,r:0,t:0,max:frostMax(),cr:fcr});sfx.chestFire();}
       else if(id==='windup'){var a00=Math.random()*6.2832;
         for(j=0;j<TO_N;j++){var ta=a00+j*6.2832/TO_N;
           smFx.push({k:'torn',x:ship.x,y:ship.y,vx:Math.cos(ta)*TO_SPD,vy:Math.sin(ta)*TO_SPD,t:0,life:TO_LIFE*durMul(),R:TO_R*sizeMul(),gap:TO_GAP,spin:Math.random()*6.2832});}
@@ -5113,12 +5220,15 @@ function updateSummons(dt){
           if(a.hp<=0){killAlien(a,j);continue;}}}
       if(Math.random()<dt*20)elPart(f.x+(Math.random()-0.5)*10,f.y+10,'#8a93a0',(Math.random()-0.5)*0.8,-0.1,0.4);
       if(f.t>=f.life)smFx.splice(i,1);
-    }else if(f.k==='fire'){f.r+=FI_SPD*dt;
-      for(j=aliens.length-1;j>=0;j--){a=aliens[j];
-        dx=a.x-f.x;dy=a.y+a.t.h/2-f.y;d=Math.hypot(dx,dy);if(d>f.r||d<f.r-40)continue;
-        if(a.smId===f)continue;a.smId=f;
-        a.burn=FI_T*durMul();a.burnK=0.5;}
-      if(f.r>=f.max)smFx.splice(i,1);
+    }else if(f.k==='fire'){
+      if(f.r<f.max){f.r=Math.min(f.max,f.r+FR_SPD*dt);
+        /* past the screen it has caught the whole map, as the frost does */
+        var fall=f.r>=f.max;
+        for(j=aliens.length-1;j>=0;j--){a=aliens[j];if(a.smId===f)continue;
+          dx=a.x-f.x;dy=a.y+a.t.h/2-f.y;
+          if(!fall&&dx*dx+dy*dy>f.r*f.r)continue;
+          a.smId=f;a.burn=FI_T*durMul();a.burnK=0.5;}
+      }else{f.t+=dt;if(f.t>=FR_FADE)smFx.splice(i,1);}
     }else if(f.k==='vine'){f.t+=dt;if(f.t>NA_T*durMul())smFx.splice(i,1);}
   }
   /* the burning and the held */
@@ -5126,7 +5236,7 @@ function updateSummons(dt){
     if(a.burn>0){a.burn-=dt;a.burnK-=dt;
       if(a.burnK<=0){a.burnK+=0.5;var h1=applyHit(a,DMG*FI_TICK*upDmg);addDmgNum(a.x,a.y+a.t.h/2,h1.dealt>0?h1.dealt:h1.absorbed,0,a.t.w/2);
         if(a.hp<=0){killAlien(a,j);continue;}}
-      if(Math.random()<dt*12&&onScreenA(a))elPart(a.x+(Math.random()-0.5)*a.t.w*0.6,a.y+a.t.h*0.5,Math.random()<0.5?'#ffe066':'#ff6a1f',0,-0.5,0.4);}
+      a.flT=(a.flT||0)-dt;if(a.flT<=0){a.flT=BURN_POP;if(onScreenA(a))flamePop(a,3);}}
     if(a.root>0&&a.rootK!==undefined){a.rootK-=dt;
       if(a.rootK<=0){a.rootK+=0.5;var h2=applyHit(a,DMG*NA_TICK*upDmg);addDmgNum(a.x,a.y+a.t.h/2,h2.dealt>0?h2.dealt:h2.absorbed,0,a.t.w/2);
         if(a.hp<=0){killAlien(a,j);continue;}}}
@@ -5136,11 +5246,25 @@ function drawSummons(){
   if(!smFx.length)return;
   var a0=ctx.globalAlpha,i,f,k,n,an,x,y;
   for(i=0;i<smFx.length;i++){f=smFx[i];
-    if(f.k==='fire'){var fd=1-f.r/f.max;n=Math.ceil(f.r*2*Math.PI/4);
-      for(k=0;k<n;k++){an=k/n*6.2832;var w=(k%3)?0:Math.random()*4;
-        x=Math.round(f.x+Math.cos(an)*(f.r-w));y=Math.round(f.y+Math.sin(an)*(f.r-w));
-        ctx.globalAlpha=a0*(0.5+0.5*fd);ctx.fillStyle=k%2?'#ff6a1f':'#ffe066';ctx.fillRect(x,y,2,2);}
-      ctx.globalAlpha=a0*0.10*fd;ctx.fillStyle='#ff6a1f';ctx.beginPath();ctx.arc(f.x,f.y,f.r,0,6.2832);ctx.fill();}
+    /* V3.41: drawn as the frost wave is - a faint heat over what it has
+       passed, a wide wake, the band and a bright leading edge - in fire,
+       with flames licking up off the band instead of ice crystals */
+    if(f.k==='fire'){var fd=f.r<f.max?1:Math.max(0,1-f.t/FR_FADE);
+      ctx.globalAlpha=a0*0.06*fd;ctx.fillStyle='#ff6a1f';
+      ctx.beginPath();ctx.arc(f.x,f.y,f.r,0,6.2832);ctx.fill();
+      ctx.lineWidth=40;ctx.strokeStyle='#ff8a2b';ctx.globalAlpha=a0*0.12*fd;
+      ctx.beginPath();ctx.arc(f.x,f.y,Math.max(1,f.r-26),0,6.2832);ctx.stroke();
+      ctx.lineWidth=16;ctx.strokeStyle='#ff4a12';ctx.globalAlpha=a0*0.5*fd;
+      ctx.beginPath();ctx.arc(f.x,f.y,Math.max(1,f.r-9),0,6.2832);ctx.stroke();
+      ctx.lineWidth=3;ctx.strokeStyle='#ffe066';ctx.globalAlpha=a0*0.9*fd;
+      ctx.beginPath();ctx.arc(f.x,f.y,Math.max(1,f.r-1),0,6.2832);ctx.stroke();
+      ctx.lineWidth=1;
+      for(k=0;k<f.cr.length;k++){var c=f.cr[k],rr=f.r-3-c[1]*18;if(rr<2)continue;
+        x=Math.round(f.x+Math.cos(c[0])*rr);y=Math.round(f.y+Math.sin(c[0])*rr);
+        if(Math.abs(x-cam.x)>W/2+6||Math.abs(y-cam.y)>H/2+8)continue;
+        var fh=2+Math.round(3*Math.abs(Math.sin(gameT*14+c[2])));
+        ctx.globalAlpha=a0*0.9*fd;ctx.fillStyle='#ff4a12';ctx.fillRect(x-1,y-fh,3,fh);
+        ctx.fillStyle='#ffe066';ctx.fillRect(x,y-fh+1,1,Math.max(1,fh-2));}}
     /* a tornado: a leaning funnel of spinning streaks, debris going round
        it at the edge of its pull, dust at its foot */
     else if(f.k==='torn'){var fa=Math.max(0,Math.min(1,f.t/0.2,(f.life-f.t)/0.4)),sz=sizeMul(),L,yy,hw,m2,sw;
@@ -5337,6 +5461,43 @@ function drawSkulls(){
     ctx.fillStyle='#14061f';ctx.fillRect(x+1,y+1,1,1);ctx.fillRect(x+3,y+1,1,1);
   }
   ctx.globalAlpha=a0;
+}
+/* V3.41: BURNING, shown the way the torment and the healing are: a glow of
+   its own outline in fire, flickering, and little flames thrown off round it
+   that drift out and up and burn down as they go. */
+var flames=[],FLAME_MAX=240,BURN_POP=0.16;
+function flamePop(a,n){
+  var i,an,cx,cy,rx=a.t.w/2+2,ry=a.t.h/2+2,y=a.y+a.t.h/2;
+  for(i=0;i<n&&flames.length<FLAME_MAX;i++){an=Math.random()*6.2832;cx=Math.cos(an);cy=Math.sin(an);
+    flames.push({x:a.x+cx*rx,y:y+cy*ry,vx:cx*8,vy:cy*5-22,life:0.6,max:0.6,ph:Math.random()*6.2832});}
+}
+function updateFlames(dt){
+  for(var i=flames.length-1;i>=0;i--){var k=flames[i];
+    k.x+=k.vx*dt;k.y+=k.vy*dt;k.life-=dt;if(k.life<=0)flames.splice(i,1);}
+}
+/* a little pixel flame that burns down as it rises: a wide red foot, an
+   orange body narrowing to a tip, a yellow core - flickering in height */
+function drawFlames(){
+  var a0=ctx.globalAlpha,i,k,x,y,f,h,foot,tip;
+  for(i=0;i<flames.length;i++){k=flames[i];f=k.life/k.max;
+    x=Math.round(k.x);y=Math.round(k.y);
+    h=2+Math.round(5*f)+(Math.sin(gameT*18+k.ph)>0.3?1:0);
+    foot=Math.max(1,Math.round(h*0.3));tip=Math.max(1,Math.round(h*0.3));
+    ctx.globalAlpha=a0*Math.max(0,Math.min(1,k.life/0.22));
+    ctx.fillStyle='#e0301e';ctx.fillRect(x-(h>=5?2:1),y-foot+1,h>=5?5:3,foot);   /* the foot */
+    ctx.fillStyle='#ff6a1f';ctx.fillRect(x-1,y-h+tip+1,3,h-foot-tip+1);          /* the body */
+    ctx.fillStyle='#ff9a3a';ctx.fillRect(x,y-h+1,1,tip);                          /* the tip */
+    ctx.fillStyle='#ffe066';ctx.fillRect(x,y-Math.round(h*0.6),1,Math.max(1,Math.round(h*0.45)));   /* hot core */
+  }
+  ctx.globalAlpha=a0;
+}
+function burnGlow(t){
+  if(t.burnG)return t.burnG;
+  var w=t.spr.width,h=t.spr.height,c=document.createElement('canvas'),g=c.getContext('2d'),dx,dy;
+  c.width=w+6;c.height=h+6;
+  for(dx=-2;dx<=2;dx++)for(dy=-2;dy<=2;dy++){if(Math.abs(dx)+Math.abs(dy)>3)continue;g.drawImage(t.spr,3+dx,3+dy);}
+  g.globalCompositeOperation='source-in';g.fillStyle='#ff5a1f';g.fillRect(0,0,c.width,c.height);
+  return t.burnG=c;
 }
 /* the glow: its own outline, grown two pixels, in dark purple - made once a kind */
 function fearGlow(t){
@@ -6152,7 +6313,7 @@ function itemsReset(){
   stillT=0;steadyT=0;hoverStep=0;soulHp=0;soulFlash=0;soulN=0;fragxN=0;ovrN=0;
   ltCD=0;ltQ=null;bolts=[];ltN=0;frCD=0;frost=[];frN=0;smCD={fireup:0,natureup:0,windup:0};smFx=[];smN=0;
   mtCD=0;mtT=0;mtAcc=0;meteors=[];mtN=0;mtHits=0;
-  fearRun=null;fearN=0;fearTop=0;skulls=[];
+  fearRun=null;fearN=0;fearTop=0;skulls=[];flames=[];
   undead=[];ncRaised=0;ncKills=0;hitByLaser=false;
   okQ=[];okLines=[];okN=0;execN=0;leechN=0;qlN=0;
   bshots=[];baN=0;fxReset();
@@ -7812,12 +7973,14 @@ var unlocked=1,unlockG=1,unlockAt={scout:0},unlockT=0,UNLOCK_EASE=35,rosArrT={sc
 function sinceArrival(key){
   return Math.max(0,wi-(unlockAt[key]===undefined?0:unlockAt[key]));
 }
-/* V3.33: whatever is due by now arrives, and says so */
+/* V3.33: whatever is due by now arrives. V3.42: quietly - only a boss is
+   announced now. The troops used to get a "<KIND> INBOUND" banner of their
+   own, every 1:30, which was a lot of shouting for something that is not a
+   threat on its own; the first one you meet still gets NEW SIGHTING. */
 function rosterArrive(){
   while(unlocked<ROSTER.length&&runT>=ROSTER[unlocked].at){
     var r=ROSTER[unlocked];
     unlockAt[r.k]=wi;rosArrT[r.k]=runT;unlocked++;unlockG=r.g+1;unlockT=runT;
-    if(!r.split&&r.at>0){banner=(OPP_PLURAL[r.k]||r.k.toUpperCase())+' INBOUND';bannerT=2.4;bannerCol=EL_COL[TYPES[r.k].el]||'';}
   }
 }
 /* How many of a kind may be alive at once.
@@ -10277,9 +10440,9 @@ function killAlien(a,i){
     /* the sixth dead opens VOLATILITY, there and then */
     if(bossesDown()&&wi<MAXWAVE)openInsanity();
   }
-  else if(a.t.w>=34){burst(a.x,cy,30,a.t.col,2.6,0.45);sfx.killBrute();shake=Math.max(shake,3);}
-  else if(a.t.w>=24){burst(a.x,cy,20,a.t.col,2.1,0.35);sfx.killDrone();}
-  else{burst(a.x,cy,14,a.t.col,1.8,0.25);sfx.killScout();}
+  else if(a.t.w>=34){burst(a.x,cy,30,a.t.col,2.6,0.45);killSfx(a.t);shake=Math.max(shake,3);}
+  else if(a.t.w>=24){burst(a.x,cy,20,a.t.col,2.1,0.35);killSfx(a.t);}
+  else{burst(a.x,cy,14,a.t.col,1.8,0.25);killSfx(a.t);}
   aliens.splice(i,1);
 }
 /* Beating a boss repairs the hull to full, whatever it was at and however
@@ -12141,7 +12304,7 @@ function update(dt){
 
   /* ---- the guns: every weapon fitted, then every projectile in flight ---- */
   if(respawnT<=0)fireWeapons(dt);else{fireT=0;}
-  updateEscorts(dt);updateAttract(dt);updateSurges(dt);updateStill(dt);ulUpdate(dt);updateFrost(dt);updateSummons(dt);updateMeteors(dt);updateFear(dt);updateUndead(dt);updateBossAtk(dt);updateShipFx(dt);updateBossAura(dt);if(rushT>0)rushT=Math.max(0,rushT-dt);updatePlateRings(dt);updateHoles(dt);
+  updateEscorts(dt);updateAttract(dt);updateSurges(dt);updateStill(dt);ulUpdate(dt);updateFrost(dt);updateFlames(dt);updateSummons(dt);updateMeteors(dt);updateFear(dt);updateUndead(dt);updateBossAtk(dt);updateShipFx(dt);updateBossAura(dt);if(rushT>0)rushT=Math.max(0,rushT-dt);updatePlateRings(dt);updateHoles(dt);
   updateBullets(dt);
   updateMissiles(dt);
   updateBlasts(dt);
@@ -13218,6 +13381,9 @@ function drawAliens(){
     if(a.fear>0){var fg=fearGlow(a.t),fa=ctx.globalAlpha;
       ctx.globalAlpha=fa*(0.6+0.3*Math.sin(gameT*8+a.x*0.1));
       ctx.drawImage(fg,Math.round(a.x-fg.width/2),Math.round(a.y-3));ctx.globalAlpha=fa;}
+    if(a.burn>0){var bgw=burnGlow(a.t),ba=ctx.globalAlpha;      /* V3.41: burning */
+      ctx.globalAlpha=ba*(0.45+0.35*Math.abs(Math.sin(gameT*11+a.x*0.13)));
+      ctx.drawImage(bgw,Math.round(a.x-bgw.width/2),Math.round(a.y-3));ctx.globalAlpha=ba;}
     if(a.t.boss&&a.t.el)drawBossAura(a);            /* V3.32 */
     spr(a.fl>0?a.t.fl:(a.frz>0?icedSpr(a.t):a.t.spr),a.x,a.y);
     if(a.root>0){var vy0=Math.round(a.y+a.t.h),vk;ctx.fillStyle='#4fc01f';      /* V3.32: held by vines */
@@ -14575,7 +14741,12 @@ function unlkTabRect(i){return {x:Math.round(W/2)-152+i*156,y:40,w:148,h:20};}
 /* V3.36: BACK sits in the top-left corner. At the bottom it was inside the
    strip an iPhone keeps for its swipe-up bar, so a tap there brought the
    bar up instead of going back. */
-function unlkBackRect(){return {x:10,y:8,w:84,h:22};}
+/* V3.42: and lower. At y 8 its top was a pixel and a half from the top of
+   the glass, and a thumb aimed at it lands high - right on the edge, where
+   an iPhone does not pass the touch on. It sits 14 lower now, which the
+   Unlocks section tabs make room for by keeping clear of the left 96 (and,
+   to stay centred, the right 96) of the screen. */
+function unlkBackRect(){return {x:10,y:22,w:76,h:24};}
 /* V3.37: on a touch screen BACK also takes taps out into the corner and a
    little past its edges - a fingertip is a lot bigger than a cursor, and
    nothing else lives up there (the tabs are tested first, so they keep their
@@ -14650,7 +14821,7 @@ function drawUnlkChooser(){
     if(i<3)drawBadge(r.x+r.w-10,r.y-5,newCount(UNLK_KIND[i]));   /* V3.35 */
   }
 }
-function unlkTab3Rect(i){var n=UNLK_TABS.length,tw=Math.min(W-40,600),w=Math.floor((tw-8*(n-1))/n);
+function unlkTab3Rect(i){var n=UNLK_TABS.length,tw=Math.min(W-192,600),w=Math.floor((tw-8*(n-1))/n);   /* V3.42: clear of BACK */
   return {x:Math.round(W/2-(n*w+8*(n-1))/2)+i*(w+8),y:40,w:w,h:20};}
 function unlkMods(){return UPGRADES.filter(function(u){return !u.off&&u.kind!=='once';});}
 /* V3.33: on the Unlocks pages, the starter pack first, then whatever you
@@ -17065,7 +17236,7 @@ function render(){
     if(smFx.length)fxLayer([drawSummons]);
     drawAliens();drawRocks();
     fxLayer([drawParts,drawHoles,drawBlasts,drawBolts,drawOk,drawMeteors,drawSnWaves,drawLaser,drawPlateRings,
-             drawShocks,drawHeals,drawSkulls]);
+             drawShocks,drawHeals,drawSkulls,drawFlames]);
     drawMissiles();drawUndead();drawPillars();drawBossCharge();drawStrikes();drawBShots();
     drawDmgNums();drawSurgeTxt();
     /* not while launching: the flying ship IS the ship until it lands, and
