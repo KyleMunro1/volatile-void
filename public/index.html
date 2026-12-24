@@ -1658,7 +1658,7 @@ function bulletDmg(){return DMG*upDmg;}
 function pct(m){return Math.round((m-1)*100);}
 
 /* ================= waves ================= */
-var VERSION='V3.37';
+var VERSION='V3.38';
 var MAXWAVE=100;
 /* Difficulty is carried by HP, speed, concurrency and spawn rate rather than
    by ever-longer waves, so a late wave is savage but still finishes. */
@@ -8534,7 +8534,12 @@ function isMine(r){return !!r&&!!acct&&!!r.h&&r.h===acct.h;}
    ranked by time: a row of seconds sitting among rows of points. 50 is
    nobody else's. There is no earlier board for this game, so the previous-
    board key shows the same one. */
-var BOARD_ERA='50';
+/* V3.38: era 51. The V3.33 reset started everyone again from scratch, but the
+   board still held runs flown with a full build from before it - a 42,000-
+   kill row nobody can get near from a starter kit. Era 50 stays in the store,
+   unread. A device's best from era 50 is ignored here (lbBest checks the era),
+   so BEST and the reconcile start fresh too. */
+var BOARD_ERA='51';
 function majorVer(){return LB.era||BOARD_ERA;}
 /* Your own run belongs to the current era, so it is only ever merged into
    that board - never onto the prealpha one, which is now frozen history. */
