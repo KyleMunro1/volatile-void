@@ -1658,7 +1658,7 @@ function bulletDmg(){return DMG*upDmg;}
 function pct(m){return Math.round((m-1)*100);}
 
 /* ================= waves ================= */
-var VERSION='V3.39';
+var VERSION='V3.40';
 var MAXWAVE=100;
 /* Difficulty is carried by HP, speed, concurrency and spawn rate rather than
    by ever-longer waves, so a late wave is savage but still finishes. */
@@ -3936,14 +3936,14 @@ function modMaxed(id){
 function cardPool(){
   var pool=[],i,u,owned;
   if(loadW.length<WSLOTS)
-    for(i=0;i<W_ORDER.length;i++)if(!hasW(W_ORDER[i])&&!wLocked(W_ORDER[i]))pool.push(wcard(W_ORDER[i]));
+    for(i=0;i<W_ORDER.length;i++)if(!hasW(W_ORDER[i])&&!wPoolLocked(W_ORDER[i]))pool.push(wcard(W_ORDER[i]));
   /* fitted guns: one upgrade card each, never at a ceiling - fire rate,
      damage and crit damage have none, so a gun always has something left */
   for(i=0;i<loadW.length;i++)pool.push(wupCard(loadW[i]));
   for(i=0;i<UPGRADES.length;i++){
     u=UPGRADES[i];
     if(u.off||u.kind==='once'||u.salvOnly)continue;
-    if(modLocked(u.id))continue;               /* V3.33: not earned yet */
+    if(modPoolLocked(u.id))continue;           /* V3.33: not earned yet; V3.40: or earned this run */
     owned=loadM.indexOf(u.id)>=0;
     if(!owned&&loadM.length>=MSLOTS)continue;   /* no room for another mod */
     if(owned&&modMaxed(u.id))continue;          /* would promise nothing */
@@ -4610,7 +4610,7 @@ function updateWrecks(dt){
 /* Three parts, drawn evenly from every stat that a step could still raise,
    no repeats - the same rule the deck uses, without the slots. */
 function salvPool(){
-  return UPGRADES.filter(function(u){return !u.off&&u.kind!=='once'&&!modMaxed(u.id)&&!modLocked(u.id);});
+  return UPGRADES.filter(function(u){return !u.off&&u.kind!=='once'&&!modMaxed(u.id)&&!modPoolLocked(u.id);});
 }
 function openSalvage(){
   salvChoices=shuffle(salvPool()).slice(0,3).map(function(u){return {u:u,r:SALV_R};});
@@ -6129,7 +6129,7 @@ function itemUseless(it){
 var shardDead=false;      /* the item on the card arrived with nothing left to add */
 function itemBanished(it){return !!banished[it.id];}
 /* out of the pool: at its limit, or banished */
-function itemOut(it){return itemMaxed(it)||itemBanished(it)||itemLocked(it);}
+function itemOut(it){return itemMaxed(it)||itemBanished(it)||itemLocked(it)||itemRunGot(it);}
 /* V3.32: a SUMMON is locked until its boss has died to you once - a key
    in the gold purse, so it follows the account. Dev Mode sees them all. */
 function itemLocked(it){return !devMode&&(it.summon?!WAL.buys['fk:'+it.summon]:!ulHave('i',it.id));}
@@ -9874,12 +9874,14 @@ function inRect(r,x,y){
    One finger flies the ship. Put it down anywhere on the screen - anywhere
    that is not a button - and a stick appears under it; slide it and the ship
    flies that way, at full thrust, as the keys do, in whatever direction the
-   finger is from where it went down rather than just eight. The centre stays
-   exactly where the finger first landed for as long as it is held - slide
-   past the rim and the knob stops at the rim while the direction keeps
-   following the finger. A new centre takes lifting and putting it down
-   again. Lift it and the stick goes and the ship coasts. Only fingers: the
-   mouse is for the buttons and the keys fly. */
+   finger is from where it went down rather than just eight. Lift it and the
+   stick goes and the ship coasts. Only fingers: the mouse is for the buttons
+   and the keys fly.
+   V3.40: slide past the rim and the centre is pulled along behind the thumb,
+   one rim's width back. It used to stay where the finger first landed, so a
+   thumb that had wandered 2cm out had to come all the way back across it
+   before the ship would turn round - a 180 felt like a second of lag. Now
+   turning round is never more than the rim plus the dead zone away. */
 /* V2.196: half as big again (26 and 9) - easier to see where your thumb
    is and which way it is pushing */
 var STICK_R=39,STICK_DEAD=6,STICK_KR=13;
@@ -9899,7 +9901,9 @@ function stickStart(e){
 function stickMove(e){
   var t=stickTouch(e.touches);if(!t)return;
   var p=gxy(t);
-  stick.kx=p[0];stick.ky=p[1];      /* the centre, bx/by, never moves */
+  stick.kx=p[0];stick.ky=p[1];
+  var dx=p[0]-stick.bx,dy=p[1]-stick.by,d=Math.hypot(dx,dy);
+  if(d>STICK_R){stick.bx=p[0]-dx/d*STICK_R;stick.by=p[1]-dy/d*STICK_R;}   /* V3.40 */
 }
 function stickEnd(e){
   if(!stick.on)return;
@@ -10266,7 +10270,7 @@ function killAlien(a,i){
   if(a.t.boss){
     /* V3.32: a boss's first kill unlocks its power for good, there and then */
     var bnm=a.t.nm||'INFERNO',fresh=goldPays()&&!WAL.buys['fk:'+bnm];
-    if(fresh){WAL.buys['fk:'+bnm]=1;walSave();walSoon();RG.first.push(bnm);}
+    if(fresh){WAL.buys['fk:'+bnm]=1;ulRunGot['fk:'+bnm]=1;walSave();walSoon();RG.first.push(bnm);}
     bossNewQ.push(fresh?bnm:'');bossElQ.push(a.t.el||'fire');
     bossItemQ++;bossNmQ.push(a.t.nm||'BOSS');bossRewDelay=BR_DELAY;burst(a.x,cy,56,a.t.col,3.2,0.5);burst(a.x,cy,24,'#ffffff',2.2,0.3);
     sfx.killBoss();shake=Math.max(shake,6);bossBounty();bossRushStart();bossKills++;
@@ -15037,7 +15041,15 @@ function ulName(r){
 var RU=null,UL_SRC='',UL_MISK=0,ulRing=false,ulTick=0,RUL=[];
 var UL_SUM=['inv','hits','surg','gems','wrk','frag','lowk','boss','kill','rep','bulk','die','crit','salv','ring','pick','gas','bst','blk','dmg','frm'],
     UL_MAX=['xbh','xok','xcr','xtor','xone','xitm','xgem','xsf','xnh','xwrk','xstl','xhov','xvol','xlv','xmis','xsz','xpat','xnb','xpb','xhit','xdm','xvt'];
-function ruReset(){RU={tq:[],nh:0,nb:0,hov:0};ulTick=0;UL_SRC='';ulRing=false;RUL=[];ulToasts=[];}
+/* V3.40: what this run unlocked. It is yours from the NEXT run - this one
+   carries on with the kit it started with, so an item earned mid-run can't
+   then drop in the same run. Cleared when the next run starts. */
+var ulRunGot={};
+function runGot(k,id){if(devMode)return false;var r=ulReq(k,id);return !!(r&&ulRunGot[ulKey(r)]);}
+function itemRunGot(it){if(devMode)return false;return it.summon?!!ulRunGot['fk:'+it.summon]:runGot('i',it.id);}
+function wPoolLocked(id){return wLocked(id)||runGot('w',id);}
+function modPoolLocked(id){return modLocked(id)||runGot('m',id);}
+function ruReset(){RU={tq:[],nh:0,nb:0,hov:0};ulTick=0;UL_SRC='';ulRing=false;RUL=[];ulToasts=[];ulRunGot={};}
 /* the counts the game keeps anyway, read live */
 function ruVal(k){
   if(!RU)return 0;
@@ -15070,6 +15082,7 @@ function ulCheck(quiet){
     for(i=0;i<UNL.length;i++){r=UNL[i];
       if(WAL.buys[ulKey(r)]||ulTot(r.s)<r.n)continue;
       WAL.buys[ulKey(r)]=1;ch=again=true;
+      if(RU)ulRunGot[ulKey(r)]=1;           /* V3.40: mid-run - next run's */
       if(!quiet){RUL.push(r);if(RU)ulToasts.push({r:r,t:0});}}}
   if(ch){walSave();walSoon();}
 }
