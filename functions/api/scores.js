@@ -75,6 +75,8 @@ function setup(db) {
       /* V3.28: what an account has unlocked, kept with the account */
       db.prepare(`CREATE TABLE IF NOT EXISTS progress (
         uid TEXT PRIMARY KEY, seen TEXT NOT NULL, at INTEGER NOT NULL)`),
+      db.prepare(`CREATE TABLE IF NOT EXISTS progress2 (
+        uid TEXT PRIMARY KEY, seen TEXT NOT NULL, at INTEGER NOT NULL)`),
       /* V3.30: gold. Every run's gold is its own row, under an id the game
        makes for that run, so a run sent twice - a retry, or two devices that
        both held it - is stored once. Purchases are a set of keys. */
@@ -82,6 +84,17 @@ function setup(db) {
         uid TEXT NOT NULL, rid TEXT NOT NULL, g INTEGER NOT NULL, at INTEGER NOT NULL,
         PRIMARY KEY (uid, rid))`),
       db.prepare(`CREATE TABLE IF NOT EXISTS gold_buys (
+        uid TEXT NOT NULL, k TEXT NOT NULL, at INTEGER NOT NULL, PRIMARY KEY (uid, k))`),
+      /* V3.33: everyone started again from scratch - fresh gold, purchases
+       * and first kills, and each run's unlock counts. An old copy of the
+       * game still calling "wallet" only touches the old tables above. */
+      db.prepare(`CREATE TABLE IF NOT EXISTS w2_gold (
+        uid TEXT NOT NULL, rid TEXT NOT NULL, g INTEGER NOT NULL, at INTEGER NOT NULL,
+        PRIMARY KEY (uid, rid))`),
+      db.prepare(`CREATE TABLE IF NOT EXISTS w2_stats (
+        uid TEXT NOT NULL, rid TEXT NOT NULL, s TEXT NOT NULL, at INTEGER NOT NULL,
+        PRIMARY KEY (uid, rid))`),
+      db.prepare(`CREATE TABLE IF NOT EXISTS w2_buys (
         uid TEXT NOT NULL, k TEXT NOT NULL, at INTEGER NOT NULL, PRIMARY KEY (uid, k))`),
     ]).catch((e) => { ready = null; throw e; });
   }
@@ -196,6 +209,23 @@ function seenKeyOk(k) {
  * key is a ship upgrade, a cosmetic or a boss's first kill. */
 const GOLD_RUN_MAX = 2_000_000, GOLD_RUNS_PER_CALL = 200, MAX_BUYS = 300;
 function ridOk(r) { return typeof r === "string" && /^[a-z0-9]{8,32}$/.test(r); }
+/* V3.33: one run's unlock counts - a few dozen short keys. Keys starting
+ * with x are the best a single run managed, and are kept as the highest;
+ * every other key is a running total, and adds up. */
+const STAT_KEYS_MAX = 48, STAT_MAX = 100_000_000;
+function cleanStats(o) {
+  if (!o || typeof o !== "object" || Array.isArray(o)) return null;
+  const out = {};
+  let n = 0;
+  for (const k of Object.keys(o)) {
+    if (n >= STAT_KEYS_MAX) break;
+    if (!/^[a-z]{1,8}$/.test(k)) continue;
+    const v = cleanInt(o[k], 0, STAT_MAX);
+    if (v === null || v === 0) continue;
+    out[k] = v; n++;
+  }
+  return out;
+}
 function buyKeyOk(k) { return typeof k === "string" && /^[a-z0-9]{1,6}(:[A-Z0-9 '_-]{1,24})?$/.test(k); }
 function me(a) {
   return { name: a.name, h: a.pub, hull: a.hull || "", admin: !!a.admin };
@@ -312,8 +342,13 @@ export async function onRequest(context) {
      * that cleared its storage, a PC that has never been played on - cannot
      * take anything away, and every device gets back the full set. Today that
      * is the Opposition Index: every alien and boss this account has met. */
-    if (op === "progress") {
-      const prev = await db.prepare("SELECT seen FROM progress WHERE uid = ?").bind(a.uid).first();
+    /* V3.33: everyone starts the Index again with the elemental aliens and
+     * bosses. New games use progress2, a fresh table; an old copy of the
+     * game still calling "progress" only touches the old one, so it can
+     * never bring old sightings back. */
+    if (op === "progress" || op === "progress2") {
+      const tbl = op === "progress2" ? "progress2" : "progress";
+      const prev = await db.prepare(`SELECT seen FROM ${tbl} WHERE uid = ?`).bind(a.uid).first();
       let seen = {};
       try { seen = JSON.parse((prev && prev.seen) || "{}") || {}; } catch { seen = {}; }
       if (typeof seen !== "object" || Array.isArray(seen)) seen = {};
@@ -325,7 +360,7 @@ export async function onRequest(context) {
         seen[k] = 1; have++; added++;
       }
       if (added) {
-        await db.prepare("INSERT OR REPLACE INTO progress (uid, seen, at) VALUES (?, ?, ?)")
+        await db.prepare(`INSERT OR REPLACE INTO ${tbl} (uid, seen, at) VALUES (?, ?, ?)`)
           .bind(a.uid, JSON.stringify(seen), Date.now()).run();
       }
       return json({ ok: true, seen });
@@ -359,6 +394,46 @@ export async function onRequest(context) {
       const e = await db.prepare("SELECT COALESCE(SUM(g), 0) AS g FROM gold_runs WHERE uid = ?").bind(a.uid).first();
       const { results } = await db.prepare("SELECT k FROM gold_buys WHERE uid = ?").bind(a.uid).all();
       return json({ ok: true, earned: (e && e.g) || 0, buys: (results || []).map((d) => d.k) });
+    }
+
+    /* ---- V3.33: the fresh purse, and what every run counted towards the
+     * unlocks. Gold and purchases as before; each run's counts are stored
+     * once under its id, and what comes back is the account's totals -
+     * summed, or for the x keys the best any one run reached. */
+    if (op === "wallet2") {
+      const runs = Array.isArray(body.runs) ? body.runs.slice(0, GOLD_RUNS_PER_CALL) : [];
+      const stats = Array.isArray(body.stats) ? body.stats.slice(0, GOLD_RUNS_PER_CALL) : [];
+      const buys = Array.isArray(body.buys) ? body.buys.slice(0, MAX_BUYS) : [];
+      const now = Date.now(), st = [];
+      for (const r of runs) {
+        if (!Array.isArray(r) || !ridOk(r[0])) continue;
+        const g = cleanInt(r[1], 0, GOLD_RUN_MAX);
+        if (g === null) continue;
+        st.push(db.prepare("INSERT OR IGNORE INTO w2_gold (uid, rid, g, at) VALUES (?, ?, ?, ?)").bind(a.uid, r[0], g, now));
+      }
+      for (const r of stats) {
+        if (!Array.isArray(r) || !ridOk(r[0])) continue;
+        const o = cleanStats(r[1]);
+        if (!o || !Object.keys(o).length) continue;
+        st.push(db.prepare("INSERT OR IGNORE INTO w2_stats (uid, rid, s, at) VALUES (?, ?, ?, ?)").bind(a.uid, r[0], JSON.stringify(o), now));
+      }
+      const have = await db.prepare("SELECT COUNT(*) AS n FROM w2_buys WHERE uid = ?").bind(a.uid).first();
+      let room = MAX_BUYS - ((have && have.n) || 0);
+      for (const k of buys) {
+        if (room <= 0) break;
+        if (!buyKeyOk(k)) continue;
+        st.push(db.prepare("INSERT OR IGNORE INTO w2_buys (uid, k, at) VALUES (?, ?, ?)").bind(a.uid, k, now));
+        room--;
+      }
+      if (st.length) await db.batch(st);
+      const e = await db.prepare("SELECT COALESCE(SUM(g), 0) AS g FROM w2_gold WHERE uid = ?").bind(a.uid).first();
+      const b = await db.prepare("SELECT k FROM w2_buys WHERE uid = ?").bind(a.uid).all();
+      const t = await db.prepare(
+        `SELECT j.key AS k, CASE WHEN substr(j.key, 1, 1) = 'x' THEN MAX(j.value) ELSE SUM(j.value) END AS v
+           FROM w2_stats, json_each(w2_stats.s) AS j WHERE w2_stats.uid = ? GROUP BY j.key`).bind(a.uid).all();
+      const tot = {};
+      for (const d of t.results || []) if (/^[a-z]{1,8}$/.test(d.k)) tot[d.k] = Math.min(Number(d.v) || 0, 1e12);
+      return json({ ok: true, earned: (e && e.g) || 0, buys: (b.results || []).map((d) => d.k), stats: tot });
     }
 
     if (op === "logout") {

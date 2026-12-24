@@ -581,6 +581,38 @@ var COLOSSUS=[
 '..uuUUUUUUUuuUUUUUUuu..',
 '....uuuUUUUUUUUUUuuu...',
 '.......uuuuuuuuu.......'];
+/* V3.33: the second wind troop, a spinning gust, and the second meteor
+   troop, a burning rock with its tail behind it */
+var GALE=[
+'..zZZZz..........',
+'.zZZZzzzzzzzz....',
+'zZZzzzZZZZZZZz...',
+'ZZz.zZZZZZZZZZz..',
+'ZZz.ZZzZZZzzZZZz.',
+'ZZz.ZzZCZCZz.zZz.',
+'ZZz.ZzZZZZZZz.ZZz',
+'ZZz.ZZzZZZZZz.ZZz',
+'ZZz.zZZZZZZz.zZz.',
+'zZZz.zZZZZz.zZZz.',
+'zZZZz.zzzz.zZZz..',
+'.zZZZZzzzzZZZz...',
+'..zzZZZZZZZzz....'];
+var COMET=[
+'............FF..',
+'..........FFEF..',
+'.........FEEJF..',
+'.......FFEEJJ...',
+'......FEEJJJ....',
+'....EEEJJJE.....',
+'...UUUUJJE......',
+'..UUuUUUUJ......',
+'.UUUUUUuUUU.....',
+'.UUFFUUUFFU.....',
+'UUUFFUUUFFUU....',
+'UUuUUUUUUUuU....',
+'.UUUUJJJUUUU....',
+'..uUUUUUUUu.....',
+'...uuuuuuu......'];
 function mk(rows,over){
   var h=rows.length,w=rows[0].length;
   var c=document.createElement('canvas');c.width=w;c.height=h;
@@ -987,6 +1019,14 @@ var TYPES={
             phase:[0.9,0.30],maxOn:4,dth:'A WISP RAN YOU DOWN'},
   colossus:{spr:mk(COLOSSUS),rows:COLOSSUS,hp:240,spd:16*VS,xp:170,col:'#ff8a5a',nm:'ASTEROID',el:'meteor',
             maxOn:2,scale:2.5,dth:'AN ASTEROID RAN YOU DOWN'},
+  /* V3.33 orbit: circles you while it closes, then darts in once it is
+     near; gust: what its hit throws you back by */
+  gale:    {spr:mk(GALE),    rows:GALE,    hp:70, spd:40*VS,xp:100,col:'#9fd8ff',nm:'GALE',el:'wind',
+            orbit:1,gust:170,maxOn:5,dth:'A GALE BLEW YOU AWAY'},
+  /* V3.33 charge: [seconds lining up, times its speed in the charge,
+     seconds the charge lasts] - a straight line it cannot turn out of */
+  comet:   {spr:mk(COMET),   rows:COMET,   hp:150,spd:22*VS,xp:130,col:'#ff6a3a',nm:'COMET',el:'meteor',
+            charge:[1.2,5,0.9],maxOn:3,dth:'A COMET SMASHED INTO YOU'},
   /* V3.32: the first boss is the fire one, the INFERNO - 8x a brute, but it
      crawls, so it is a siege not an ambush. Every other boss is measured
      against it. */
@@ -998,22 +1038,25 @@ var TYPES={
    the front half never sees. A type's weight is highest the decade it
    arrives and decays as newer ones land, down to a floor it never passes:
    wave 90 still throws the odd scout, it just is not the story any more. */
-/* V3.32: the roster comes in ELEMENTS, g 0-5 - fire from the start, and
-   each boss's death brings the next element's troops all at once: the
-   fire boss brings the frost troops, the frost boss the nature ones, and so
-   on, each easing in as a newcomer always has. */
+/* V3.33: on the clock, killed boss or not - every 1:30 something new
+   arrives: an element's first troop, its second, then its boss, and on to
+   the next element. at is the second it arrives. The FLURRY is no troop of
+   its own any more: it is only what a broken ICICLE leaves (split), listed
+   so the Index and the summary still have it. */
 var ROSTER=[
-  {k:'scout',   from:1,  base:1.00,g:0},
-  {k:'drone',   from:1,  base:0.85,g:0},
-  {k:'brute',   from:17, base:0.80,g:1},
-  {k:'splitter',from:17, base:0.80,g:1},
-  {k:'mite',    from:17, base:0.80,g:1},
-  {k:'knitter', from:34, base:0.70,g:2},
-  {k:'carapace',from:34, base:0.70,g:2},
-  {k:'diver',   from:51, base:0.80,g:3},
-  {k:'bulwark', from:51, base:0.75,g:3},
-  {k:'phantom', from:67, base:0.70,g:4},
-  {k:'colossus',from:84, base:0.45,g:5}
+  {k:'scout',   at:0,    from:1,  base:1.00,g:0},
+  {k:'drone',   at:90,   from:6,  base:0.85,g:0},
+  {k:'brute',   at:270,  from:17, base:0.80,g:1},
+  {k:'splitter',at:360,  from:22, base:0.80,g:1},
+  {k:'mite',    at:360,  from:22, base:0,   g:1,split:true},
+  {k:'knitter', at:540,  from:34, base:0.70,g:2},
+  {k:'carapace',at:630,  from:39, base:0.70,g:2},
+  {k:'diver',   at:810,  from:51, base:0.80,g:3},
+  {k:'bulwark', at:900,  from:56, base:0.75,g:3},
+  {k:'phantom', at:1080, from:67, base:0.70,g:4},
+  {k:'gale',    at:1170, from:72, base:0.70,g:4},
+  {k:'colossus',at:1350, from:84, base:0.45,g:5},
+  {k:'comet',   at:1440, from:89, base:0.50,g:5}
 ];
 /* the six elements, in the order they come, and how each is named */
 var ELEMENTS=['fire','frost','nature','lightning','wind','meteor'];
@@ -1163,8 +1206,8 @@ function rosterWeights(wave){
   var out=[],i,r,since,w,into;
   for(i=0;i<ROSTER.length;i++){
     r=ROSTER[i];
-    /* unlocked by bosses killed, not by the wave number */
-    if(i>=unlocked)continue;
+    /* arrived on the clock, and a troop of its own */
+    if(i>=unlocked||r.split)continue;
     /* how many arrivals there have been since this one's - an element's
        troops arrive together, so they age together */
     since=(unlockG-1)-r.g;
@@ -1184,10 +1227,10 @@ function rosterWeights(wave){
     w/=Math.sqrt((TYPES[r.k]?TYPES[r.k].hp:DMG*2)/(TYPES.scout.hp));
     /* A newcomer eases in over its own decade rather than arriving at full
        strength: the wave after a boss used to leap straight to nine brutes. */
-    if(since===0&&r.g>0){
+    if(rosArrT[r.k]>0&&runT-rosArrT[r.k]<UNLOCK_EASE){
       /* the newcomer eases in over its first half minute rather than taking
-         over the mix the instant the boss drops */
-      into=Math.max(0,Math.min(1,(runT-unlockT)/UNLOCK_EASE));
+         over the mix the instant it arrives */
+      into=Math.max(0,Math.min(1,(runT-rosArrT[r.k])/UNLOCK_EASE));
       w*=TIER_INTRO+(1-TIER_INTRO)*into;
     }
     out.push({k:r.k,w:w});
@@ -1411,8 +1454,8 @@ function cullR(){return viewR()+460;}
    still the default a damage source costs and the step a hull pickup heals
    in, neither of which is about hearts. */
 var SEG=4,START_HP=10,MAX_HP=10;
-var HULL_DMG={mite:1,scout:2,phantom:2,drone:3,splitter:3,diver:3,knitter:3,
-              brute:4,bulwark:4,carapace:4,colossus:6};
+var HULL_DMG={mite:1,scout:2,phantom:2,drone:3,splitter:3,diver:3,knitter:3,gale:3,
+              brute:4,bulwark:4,carapace:4,comet:5,colossus:6};
 /* One instance this big buys the full setback: the formation shoved back and a
    long look at an empty screen. Four mites still cost four segments between
    them and buy nothing, because the rule is per touch, not cumulative. */
@@ -1611,7 +1654,7 @@ function bulletDmg(){return DMG*upDmg;}
 function pct(m){return Math.round((m-1)*100);}
 
 /* ================= waves ================= */
-var VERSION='V3.32';
+var VERSION='V3.33';
 var MAXWAVE=100;
 /* Difficulty is carried by HP, speed, concurrency and spawn rate rather than
    by ever-longer waves, so a late wave is savage but still finishes. */
@@ -3889,13 +3932,14 @@ function modMaxed(id){
 function cardPool(){
   var pool=[],i,u,owned;
   if(loadW.length<WSLOTS)
-    for(i=0;i<W_ORDER.length;i++)if(!hasW(W_ORDER[i]))pool.push(wcard(W_ORDER[i]));
+    for(i=0;i<W_ORDER.length;i++)if(!hasW(W_ORDER[i])&&!wLocked(W_ORDER[i]))pool.push(wcard(W_ORDER[i]));
   /* fitted guns: one upgrade card each, never at a ceiling - fire rate,
      damage and crit damage have none, so a gun always has something left */
   for(i=0;i<loadW.length;i++)pool.push(wupCard(loadW[i]));
   for(i=0;i<UPGRADES.length;i++){
     u=UPGRADES[i];
     if(u.off||u.kind==='once'||u.salvOnly)continue;
+    if(modLocked(u.id))continue;               /* V3.33: not earned yet */
     owned=loadM.indexOf(u.id)>=0;
     if(!owned&&loadM.length>=MSLOTS)continue;   /* no room for another mod */
     if(owned&&modMaxed(u.id))continue;          /* would promise nothing */
@@ -4090,6 +4134,7 @@ function applyChoice(i,force){
   if(lvlLock>0&&!force)return false;
   var c=choices[i];
   grantUpgrade(c.u,c.r,c.s,c.s2,c.s3);
+  if(RU&&!autoLevel&&!autoPlay){RU.pick=(RU.pick||0)+1;if(c.r===3)RU.xvol=1;if(ruCounts())ulCheck(false);}   /* V3.33 */
   /* Not while auto levelling: that reads the card for you in no time at all,
      and at high luck it fires often enough that the grace would be permanent. */
   if(!autoLevel){invT=Math.max(invT,LVL_INVULN);lvlInvT=LVL_INVULN;}
@@ -4206,7 +4251,7 @@ var STEP_SECS=18,stepT=STEP_SECS;
 /* bossSeen counts the ones SENT, which is what names the next one. Killed
    is a different number and the one worth reporting: a boss you ran away
    from is not an achievement. */
-var BOSS_TIMES=[300,600,900,1200,1500,1800],BOSS_INS_EVERY=300,
+var BOSS_TIMES=[180,450,720,990,1260,1530],BOSS_INS_EVERY=180,
     bossT=BOSS_INS_EVERY,bossSeen=0,bossKills=0,insPend=false;
 /* The insanity gate. The waves stop at 100 and wait there until every boss
    is dead; the moment the last one goes, insanity opens. Its banner waits
@@ -4307,7 +4352,7 @@ function startWave(n){
      sixteen seconds into the next one. What a run unlocks lasts that run;
      the only thing that carries over is the index of what you have seen. */
   bossT=BOSS_INS_EVERY;bossSeen=0;bossKills=0;insPend=false;insBossPick={};
-  unlocked=2;unlockG=1;unlockAt={scout:0,drone:0};unlockT=0;
+  unlocked=1;unlockG=1;unlockAt={scout:0};unlockT=0;rosArrT={scout:0};
   wi=n;curw=waveDef(wi);var w=curw;
   queue=buildQueue(w,false);conc=openConc(w.conc);gap=w.gap*OPEN_GAP;spawnT=1.1;blockT=0;
   stepT=STEP_SECS;colony=0;colonyArm();
@@ -4348,7 +4393,7 @@ function reset(){
      key already cleared it, which is why it almost never showed; a new run
      should not depend on that. */
   ptr.active=false;ptrHeld=false;
-  shipApply();rgReset();skipLeft=SKIP_MAX;   /* V3.30: this run's limits, from what has been bought */
+  shipApply();rgReset();ruReset();skipLeft=SKIP_MAX;   /* V3.30: this run's limits, from what has been bought */
   aliens=[];bullets=[];rocks=[];parts=[];shocks=[];
   hp=START_HP;leaked=0;kills=0;shots=0;hits=0;dodged=0;broken=0;gameT=0;runT=0;dist=0;
   alarmT=0;dnums=[];ups=[];heals=[];overReason='';lvlFlash=0;
@@ -4554,12 +4599,14 @@ function updateWrecks(dt){
   /* the ratchet, every 0.45s of work, climbing as it nears done */
   inside.tk=(inside.tk||0)+dt;
   if(inside.tk>=0.45&&inside.prog<WRECK_T){inside.tk=0;sfx.salvTick(inside.prog/WRECK_T);}
-  if(inside.prog>=WRECK_T){inside.done=true;salvDone++;salvW=null;openSalvage();}
+  if(inside.prog>=WRECK_T){inside.done=true;salvDone++;salvW=null;
+    if(RU&&wrecks.every(function(w){return w.done;}))RU.xwrk=1;
+    openSalvage();}
 }
 /* Three parts, drawn evenly from every stat that a step could still raise,
    no repeats - the same rule the deck uses, without the slots. */
 function salvPool(){
-  return UPGRADES.filter(function(u){return !u.off&&u.kind!=='once'&&!modMaxed(u.id);});
+  return UPGRADES.filter(function(u){return !u.off&&u.kind!=='once'&&!modMaxed(u.id)&&!modLocked(u.id);});
 }
 function openSalvage(){
   salvChoices=shuffle(salvPool()).slice(0,3).map(function(u){return {u:u,r:SALV_R};});
@@ -4592,6 +4639,7 @@ function applySalvage(i,force){
   if(state!==SALV||!salvChoices||!salvChoices[i]||salvChoices[i].taken)return false;
   if(salvLock>0&&!force)return false;
   salvageGrant(salvChoices[i].u);
+  if(RU&&!autoPlay)RU.salv=(RU.salv||0)+1;
   /* SCAVENGER: the plate is marked taken and you pick again. The lock goes
      back on so a double tap cannot take the second one by accident. */
   if(--salvPicks>0){salvChoices[i].taken=true;salvLock=LVL_LOCK;sfx.salvPick();return true;}
@@ -4921,7 +4969,7 @@ function hoverMul(){
   return n>0?1+n*Math.min(1,0.10*hoverStep):1;
 }
 function updateStill(dt){
-  if(respawnT>0||Math.hypot(vel.x,vel.y)>=STILL_V){stillT=0;steadyT=0;hoverStep=0;return;}
+  if(respawnT>0||Math.hypot(vel.x,vel.y)>=STILL_V){stillT=0;steadyT=0;hoverStep=0;if(RU)RU.hov=0;return;}
   stillT+=dt;
   /* STEADY MECHANIC: 10% of the hull a copy, every 3 seconds held */
   if((itemN.steady||0)>0){
@@ -5806,6 +5854,7 @@ var FX_CHILL=0.6,FX_PUSH=260,FX_KNOCK=200,stFx={burn:0,burnK:0,chill:0,root:0,jo
 function fxReset(){stFx={burn:0,burnK:0,chill:0,root:0,jolt:0};kv={x:0,y:0};fxTxts=[];strikes=[];}
 function bossHitShip(src,dmg,fx,dx,dy){
   hitLanded=false;takeHit(src,false,dmg);
+  if(hitLanded)ulBossHit();
   if(hitLanded&&fx&&state===PLAY)shipFx(fx,dx,dy,src);
 }
 function shipFx(fx,dx,dy,src){
@@ -5820,8 +5869,8 @@ function shipFx(fx,dx,dy,src){
 }
 function burnTick(){
   if(surgeInv()||state!==PLAY)return;
-  if(sh>0){sh=Math.max(0,sh-1);shRe=SH_DELAY;burst(ship.x,ship.y,6,SH_COL,0.8);return;}
-  hp-=1;burst(ship.x,ship.y,8,'#ff6a1f',1.0);
+  if(sh>0){ulTook(1);sh=Math.max(0,sh-1);shRe=SH_DELAY;burst(ship.x,ship.y,6,SH_COL,0.8);return;}
+  ulTook(1);hp-=1;burst(ship.x,ship.y,8,'#ff6a1f',1.0);
   if(hp<=0&&phoenixReady()){phoenixRise();return;}
   if(hp<=0){sfx.lifeLost();shake=8;bullets.length=0;endRun(burnSrc||'THE FLAMES BURNED YOU DOWN');}
 }
@@ -6079,7 +6128,7 @@ function itemBanished(it){return !!banished[it.id];}
 function itemOut(it){return itemMaxed(it)||itemBanished(it)||itemLocked(it);}
 /* V3.32: a SUMMON is locked until its boss has died to you once - a key
    in the gold purse, so it follows the account. Dev Mode sees them all. */
-function itemLocked(it){return !!it.summon&&!devMode&&!WAL.buys['fk:'+it.summon];}
+function itemLocked(it){return !devMode&&(it.summon?!WAL.buys['fk:'+it.summon]:!ulHave('i',it.id));}
 /* the item on the card can be banished: there are banishes left, and it
    could actually come up again */
 function canBanish(){return !!shardItem&&banishLeft>0&&!itemOut(shardItem)&&!autoPlay;}
@@ -6820,7 +6869,7 @@ function updateSurges(dt){
   }
   if(respawnT<=0)for(i=surges.length-1;i>=0;i--){
     d=surges[i];
-    if(Math.hypot(d.x-ship.x,d.y-ship.y)<SURGE_PICK){surges.splice(i,1);gainSurge(d.id);}
+    if(Math.hypot(d.x-ship.x,d.y-ship.y)<SURGE_PICK){surges.splice(i,1);ulSurge(d.id,d.t);gainSurge(d.id);}
   }
   for(i=0;i<surges.length;i++)surges[i].t+=dt;
   for(i=gravFx.length-1;i>=0;i--){gravFx[i].t+=dt;if(gravFx[i].t>=GRAV_T)gravFx.splice(i,1);}
@@ -7757,17 +7806,17 @@ function drawDebris(){
    unlockAt remembers the step each kind arrived on, because the alive-caps
    below are written in waves-since-arrival and that is still the right
    question - it just cannot be read off a fixed table any more. */
-var unlocked=2,unlockG=1,unlockAt={scout:0,drone:0},unlockT=0,UNLOCK_EASE=35;
+var unlocked=1,unlockG=1,unlockAt={scout:0},unlockT=0,UNLOCK_EASE=35,rosArrT={scout:0};
 function sinceArrival(key){
   return Math.max(0,wi-(unlockAt[key]===undefined?0:unlockAt[key]));
 }
-/* V3.32: the next element's troops, all of them, and that element */
-function unlockNext(){
-  if(unlocked>=ROSTER.length)return null;
-  var g=ROSTER[unlocked].g;
-  while(unlocked<ROSTER.length&&ROSTER[unlocked].g===g){unlockAt[ROSTER[unlocked].k]=wi;unlocked++;}
-  unlockG=g+1;unlockT=runT;
-  return ELEMENTS[g];
+/* V3.33: whatever is due by now arrives, and says so */
+function rosterArrive(){
+  while(unlocked<ROSTER.length&&runT>=ROSTER[unlocked].at){
+    var r=ROSTER[unlocked];
+    unlockAt[r.k]=wi;rosArrT[r.k]=runT;unlocked++;unlockG=r.g+1;unlockT=runT;
+    if(!r.split&&r.at>0){banner=(OPP_PLURAL[r.k]||r.k.toUpperCase())+' INBOUND';bannerT=2.4;bannerCol=EL_COL[TYPES[r.k].el]||'';}
+  }
 }
 /* How many of a kind may be alive at once.
    It eases in one more every TWO waves, holds at its own limit once it gets
@@ -8111,6 +8160,8 @@ function applyHit(a,dv){
   if(a.sh>0){into=Math.min(a.sh,dv);a.sh-=into;dv-=into;}
   var hp0=a.hp;
   if(dv>0)a.hp-=dv;
+  if(a.hp<=0&&dv>=10*a.max)a.ok10=1;          /* V3.33: OVERKILL's unlock */
+  if(RU&&dv+into>(RU.xhit||0))RU.xhit=dv+into; /* and the MISSILE LAUNCHER's: the biggest hit */
   /* V2.220: THE EXECUTIONER - knocked under the line, and it is over */
   if((itemN.exec||0)>0&&!a.t.boss&&a.hp>0&&a.hp<=a.max*(0.05+0.01*(itemN.exec-1))){
     a.hp=0;execN++;burst(a.x,a.y+a.t.h/2,10,'#e03b3b',1.4);sfx.execute();}
@@ -10176,7 +10227,7 @@ window.addEventListener('blur',up);
 /* ================= update ================= */
 function killAlien(a,i){
   var cy=a.y+a.t.h/2;
-  killReward(a.t.xp,a.x,cy);kills++;recordCheck();goldKill(a);
+  killReward(a.t.xp,a.x,cy);kills++;recordCheck();goldKill(a);ulKill(a);
   gainFrags(a.t);
   soulRoll();
   leechRoll();
@@ -10204,9 +10255,7 @@ function killAlien(a,i){
     sfx.killBoss();shake=Math.max(shake,6);bossBounty();bossRushStart();bossKills++;
     /* the sixth dead opens VOLATILITY, there and then */
     if(bossesDown()&&wi<MAXWAVE)openInsanity();
-    /* the gate it was holding */
-    var nk=unlockNext();
-    if(nk){banner=EL_NAME[nk]+' TROOPS INBOUND';bannerT=2.4;bannerCol=EL_COL[nk];}}
+  }
   else if(a.t.w>=34){burst(a.x,cy,30,a.t.col,2.6,0.45);sfx.killBrute();shake=Math.max(shake,3);}
   else if(a.t.w>=24){burst(a.x,cy,20,a.t.col,2.1,0.35);sfx.killDrone();}
   else{burst(a.x,cy,14,a.t.col,1.8,0.25);sfx.killScout();}
@@ -10317,6 +10366,7 @@ function takeHit(cause,alienHit,dmg){
   if(swInvT>0)return;
   if(upSwift>0&&Math.random()<dodgeChance()){swDodge();return;}
   hitLanded=true;                    /* V3.32: past every way out - a boss's element can take hold */
+  ulHit();
   surgeHurt();
   if(dmg===undefined)dmg=SEG;        /* an unnamed source costs a whole heart */
   /* V2.220: THICK PLATING - 5% off a copy, each off what is left, so it
@@ -10328,6 +10378,7 @@ function takeHit(cause,alienHit,dmg){
      fifty; a hit for a billion against a hundred takes the hundred and stops
      there. Nothing overflows into the hull, which is the whole point of it. */
   if(sh>0){
+    ulTook(Math.min(dmg,sh),true);
     var tookAll=(dmg>=sh);
     sh=Math.max(0,sh-dmg);
     shRe=SH_DELAY;
@@ -10341,11 +10392,13 @@ function takeHit(cause,alienHit,dmg){
     /* A shield still eats the whole touch, colossus included, and still clears
        the room - that is most of what makes it worth taking. */
     if(alienHit)pushAliensBack();
+    ulTook(dmg);
     shield=false;
     burst(ship.x,SHIP_Y+SHIP_H/2,26,'#8fe9ff',1.9);
     sfx.shieldBreak();shake=4;invT=Math.max(invT,1.2);
     return;
   }
+  ulTook(dmg);
   hullLoss(dmg,cause,alienHit,true);
 }
 /* Take dmg segments off the hull.
@@ -11362,6 +11415,7 @@ function angDiff(a,b){
 var OVR_K=10,ovrSndT=-1;
 function critRoll(cc){
   if(!(cc>0&&Math.random()*100<cc))return 0;
+  if(RU)RU.crit=(RU.crit||0)+1;
   if((itemN.overload||0)>0&&Math.random()<Math.min(1,0.01*itemN.overload)){ovrN++;return 2;}
   return 1;
 }
@@ -11546,6 +11600,7 @@ function knockBack(a,ad){
 /* one meeting with the spikes; true if it finished the alien off */
 function thornHit(a){
   var hr=applyHit(a,thornDmg());
+  if(RU)RU.frm=(RU.frm||0)+hr.dealt+hr.absorbed;   /* V3.33: ORBITAL PILLAR's unlock */
   a.fl=0.07;hits++;
   addDmgNum(a.x,a.y+a.t.h/2,hr.dealt>0?hr.dealt:hr.absorbed,false,a.t.w/2);
   burst(a.x,a.y+a.t.h/2,5,'#d6dde8',1.1);
@@ -11632,13 +11687,14 @@ function updateBulletsInner(dt){
         if(!a.solid||!inBox(a,fx,fy,2))continue;
         if(bu.hit&&bu.hit.indexOf(a)>=0)continue;
         cr=critRoll(bu.cc);dv=bu.d*cmul(cr,bu.cm);
-        hr=applyHit(a,dv);
+        UL_SRC=bu.w;hr=applyHit(a,dv);
         if(hr.absorbed>0)burst(fx,fy,3,'#19d0c8',1.1);
         a.fl=0.07;hits++;
         burst(fx,fy,cr?4:2,cr?'#ffd34d':bu.w==='esc'?FLAME_YE:(BULLET_COL[bu.w]||BULLET_COL.mg)[1],cr?1.2:0.9);
         addDmgNum(a.x,fy,hr.dealt>0?hr.dealt:hr.absorbed,cr,a.t.w/2);
         if(bu.w!=='esc'){boomRolls++;if(Math.random()<boomChance())booms.push([fx,fy,bu.d*BOOM_K,bu.cc,bu.cm]);}
         if(a.hp<=0){killAlien(a,i);i--;}else sfx.hit();
+        UL_SRC='';
         /* through it if it has pierce left, spent on it if not */
         if(bu.pc>0){bu.pc--;bu.hit.push(a);}else{gone=true;break;}
       }
@@ -11714,7 +11770,8 @@ function updateMissiles(dt){
 function explode(x,y,dmg,cc,cm,sz){
   /* SIZE: a missile's own (the ship's plus its cards); EXPLOSIVE ROUNDS
      pass none and take the ship's */
-  var cr=critRoll(cc),dv=dmg*cmul(cr,cm),i,a,cx,cy,hr,m,rk,R=sz?MS_BLAST*sz:BOOM_R*sizeMul();
+  var cr=critRoll(cc),dv=dmg*cmul(cr,cm),i,a,cx,cy,hr,m,rk,R=sz?MS_BLAST*sz:BOOM_R*sizeMul(),ul0=UL_SRC;
+  UL_SRC=sz?'mis':'';UL_MISK=0;              /* V3.33: kills by one missile */
   for(i=aliens.length-1;i>=0;i--){
     a=aliens[i];if(!a||!a.solid)continue;
     cx=Math.max(a.x-a.t.w/2,Math.min(a.x+a.t.w/2,x));
@@ -11731,6 +11788,7 @@ function explode(x,y,dmg,cc,cm,sz){
   blasts.push({x:x,y:y,t:0,r:R,puffs:blastPuffs(R)});
   burst(x,y,14,'#ffb03a',1.6);burst(x,y,8,'#ffe066',1.1);burst(x,y,6,'#6f6a8e',0.9);
   shake=Math.max(shake,2);sfx.boom();
+  UL_SRC=ul0;
 }
 /* V2.208: a fireball, not just a ring. A white flash, then a lumpy ball of
    lumps - a yellow core inside orange inside red - that swells out to the
@@ -12062,7 +12120,7 @@ function update(dt){
 
   /* ---- the guns: every weapon fitted, then every projectile in flight ---- */
   if(respawnT<=0)fireWeapons(dt);else{fireT=0;}
-  updateEscorts(dt);updateAttract(dt);updateSurges(dt);updateStill(dt);updateFrost(dt);updateSummons(dt);updateMeteors(dt);updateFear(dt);updateUndead(dt);updateBossAtk(dt);updateShipFx(dt);updateBossAura(dt);if(rushT>0)rushT=Math.max(0,rushT-dt);updatePlateRings(dt);updateHoles(dt);
+  updateEscorts(dt);updateAttract(dt);updateSurges(dt);updateStill(dt);ulUpdate(dt);updateFrost(dt);updateSummons(dt);updateMeteors(dt);updateFear(dt);updateUndead(dt);updateBossAtk(dt);updateShipFx(dt);updateBossAura(dt);if(rushT>0)rushT=Math.max(0,rushT-dt);updatePlateRings(dt);updateHoles(dt);
   updateBullets(dt);
   updateMissiles(dt);
   updateBlasts(dt);
@@ -12151,6 +12209,24 @@ function update(dt){
         if(al.sMode==='cross')al.dir=-al.dir;
       }
       if(al.sMode!=='lunge'){lat=al.dir*al.spd*1.15;vy=al.spd*0.55;}
+    }
+    if(al.t.orbit){
+      /* V3.33 GALE: circles you as it closes, then darts in once it is near */
+      if(!al.odir)al.odir=Math.random()<0.5?-1:1;
+      if(ad>90){lat=al.odir*al.spd*1.25;vy=al.spd*0.45;}else{lat=al.odir*al.spd*0.4;vy=al.spd*1.3;}
+    }
+    if(al.t.charge){
+      /* V3.33 COMET: hangs back lining up, glowing as it gets ready, then
+         charges straight at where you were - and cannot turn until it is done */
+      al.ct=(al.ct===undefined?0.6+Math.random():al.ct)-dt;
+      if(al.ct<=0){
+        if(al.cm==='dash'){al.cm='aim';al.ct=al.t.charge[0];}
+        else{al.cm='dash';al.ct=al.t.charge[2];al.cvx=ux;al.cvy=uy;}
+      }
+      if(al.cm==='dash'){ux=al.cvx;uy=al.cvy;vy=al.spd*al.t.charge[1];lat=0;
+        if(Math.random()<dt*70)elPart(al.x-ux*al.t.w*0.5+(Math.random()-0.5)*4,al.y+al.t.h/2-uy*al.t.h*0.5+(Math.random()-0.5)*4,Math.random()<0.5?'#ff6a1f':'#ffe066',-ux*0.6,-uy*0.6,0.45,2);}
+      else{vy=al.spd*0.5;
+        if(al.ct<0.4&&Math.random()<dt*30)elPart(al.x+(Math.random()-0.5)*al.t.w,al.y+Math.random()*al.t.h,'#ffe066',0,-0.3,0.3);}
     }
     if(al.t.shove){
       /* barges whatever is beside it out of the way as it comes down */
@@ -12241,7 +12317,7 @@ function update(dt){
         if(al.t.boss){
           burst(al.x,al.y+al.t.h/2,14,al.t.col,1.6);
           knockBack(al,ad);
-          takeHit(al.t.dth,true,bossDmg());
+          hitLanded=false;takeHit(al.t.dth,true,bossDmg());if(hitLanded)ulBossHit();
           if(state===PLAY&&upFrame>0&&al.solid&&thornHit(al))killAlien(al,j);
           return;
         }
@@ -12252,7 +12328,10 @@ function update(dt){
            kill like any other. */
         burst(al.x,al.y+al.t.h/2,8,al.t.col,1.2);
         knockBack(al,ad);
-        takeHit(al.t.dth,true,hullDmg(al.t));
+        hitLanded=false;takeHit(al.t.dth,true,hullDmg(al.t));
+        /* V3.33: a GALE's hit throws you back */
+        if(hitLanded&&al.t.gust&&state===PLAY){kv.x+=adx/ad*al.t.gust;kv.y+=ady/ad*al.t.gust;
+          fxTxts.push({s:'BLOWN BACK',c:'#dff4ff',t:0});if(fxTxts.length>3)fxTxts.shift();}
         if(state===PLAY&&upFrame>0&&al.solid&&thornHit(al))killAlien(al,j);
         return;
       }
@@ -12345,6 +12424,7 @@ function update(dt){
   if(insPend&&bannerT<=0){insPend=false;banner='VOLATILITY';bannerT=2.4;bannerCol='';sfx.win();}
   /* the boss clock: the six on their set times, then one every
      BOSS_INS_EVERY once insanity is open. Two at once is allowed. */
+  rosterArrive();                     /* V3.33: troops on the clock too */
   if(bossSeen<BOSS_TIMES.length){if(runT>=BOSS_TIMES[bossSeen])sendBoss();}
   else if(wi>=MAXWAVE){bossT-=dt;if(bossT<=0){sendBoss();bossT=BOSS_INS_EVERY;}}
   /* the colony clock */
@@ -14490,10 +14570,10 @@ function unlkCardRect(i){
 }
 function unlkOpen(i){sfx.open();unlkTab=i;unlkSel=-1;unlkFoc=-1;}
 function unlkCount(i){
-  if(i===0)return W_ORDER.length+' WEAPONS';
-  if(i===1)return unlkMods().length+' MODS';
+  if(i===0)return ulOpenOf('w');
+  if(i===1)return ulOpenOf('m');
   if(i===3)return fmtN(walBal())+' GOLD';
-  return ITEMS.length+' ITEMS';
+  return ulOpenOf('i');
 }
 function drawUnlkChooser(){
   var how=hasMouse()?'CLICK':'TAP',i,r,c,on,k,ls,cx,y,its;
@@ -14620,8 +14700,8 @@ function drawModTip(u,tile){
       ins=u.id==='field'?'THE FIRST CARD INSTALLS IT WITH 5 FP.':
           (u.id==='frame'?'THE FIRST CARD INSTALLS IT AT '+FRAME_BASE+' DAMAGE.':
           (u.id==='swift'?'THE FIRST CARD INSTALLS IT AT 5%. EACH +10% AFTER ADDS 0.5% - A SHARE OF THE 5%, NEVER COMPOUNDING - UP TO '+Math.round(SW_CAP*100)+'%.':'')),
-      il=ins?wrapPlain(ins,w-18):[],
-      h=7+13+ls.length*10+(il.length?5+il.length*10:0)+6+11+40+6+10+5,
+      il=ins?wrapPlain(ins,w-18):[],ft=ulFoot('m',u.id,w-18),
+      h=7+13+ls.length*10+(il.length?5+il.length*10:0)+6+11+40+6+ulFootH(ft)+5,
       R=unlkTipPlace(tile,w,h),y=R.y+7;
   panel(R,c,'#070910');ctx.fillStyle=c;ctx.fillRect(R.x,R.y,3,R.h);
   txt(u.name+' MOD',R.x+10,y,c);y+=13;
@@ -14631,7 +14711,7 @@ function drawModTip(u,tile){
   for(k=0;k<4;k++){
     v='+'+u.vals[k]+upUnit(u.id);
     txt(RARITY[k].k,R.x+10,y,RARITY[k].col);txt(v,R.x+R.w-9-txtW(v),y,RARITY[k].col);y+=10;}
-  y+=6;txt('UNLOCKED',R.x+10,y,'#5ce07a');
+  y+=6;ulFootDraw(ft,R.x+10,y,w-20);
 }
 /* A salvage-only part has no rarities to list - salvage is always rare - so
    its card says where it comes from and what one part does. */
@@ -14641,26 +14721,29 @@ function drawSalvOnlyTip(u,tile){
       ex=wrapPlain(u.id==='dur'
         ?'EACH PART: +'+u.vals[SALV_R]+'%. GAS CLOUDS, THE LASER BEFORE IT OVERHEATS, BLACK HOLES, SURGES, BOSS RUSH AND THE PHOENIX CORE ALL LAST LONGER. PATIENCE IS A VIRTUE ADDS 15% TOO.'
         :'EACH PART: +'+u.vals[SALV_R]+'%, ON TOP OF THE LAST. SURGES START AT 0.5% A KILL, AND AFTER ONE DROPS NONE CAN FOR 30 SECONDS.',w-18),
-      h=7+13+ls.length*10+6+11+ex.length*10+6+10+5,
+      ft=ulFoot('m',u.id,w-18),
+      h=7+13+ls.length*10+6+11+ex.length*10+6+ulFootH(ft)+5,
       R=unlkTipPlace(tile,w,h),y=R.y+7;
   panel(R,c,'#070910');ctx.fillStyle=c;ctx.fillRect(R.x,R.y,3,R.h);
   txt(u.name,R.x+10,y,c);y+=13;
   for(k=0;k<ls.length;k++){txt(ls[k],R.x+10,y,'#e6eefb');y+=10;}
   y+=6;txt('ONLY FOUND IN SALVAGE',R.x+10,y,SALV_STEEL.hi);y+=11;
   for(k=0;k<ex.length;k++){txt(ex[k],R.x+10,y,'#9fb4cf');y+=10;}
-  y+=6;txt('UNLOCKED',R.x+10,y,'#5ce07a');
+  y+=6;ulFootDraw(ft,R.x+10,y,w-20);
 }
 function drawItemTip(it,tile){
   /* V3.32: the line at the foot says whether you have it - widen for it */
-  var foot=itemLocked(it)?'LOCKED - KILL THE '+it.summon+' TO UNLOCK':(it.summon&&devMode&&!WAL.buys['fk:'+it.summon]?'DEV MODE SHOWS IT UNLOCKED':'UNLOCKED - FROM ITEM SHARDS');
-  var c=RARITY[it.r].col,w=Math.max(204,txtW(foot)+20),k,a=wrapPlain(it.txt,w-18),b=wrapPlain(it.more,w-18),
-      h=7+12+14+a.length*10+5+b.length*10+6+10+5,R=unlkTipPlace(tile,w,h),y=R.y+7;
+  var foot=it.summon?[{s:itemLocked(it)?'LOCKED - KILL THE '+it.summon+' TO UNLOCK':(devMode&&!WAL.buys['fk:'+it.summon]?'DEV MODE SHOWS IT UNLOCKED':'UNLOCKED'),
+      c:itemLocked(it)?'#ff9a9a':'#5ce07a'}]:null;
+  var c=RARITY[it.r].col,w=Math.max(204,foot?txtW(foot[0].s)+20:0),k,a=wrapPlain(it.txt,w-18),b=wrapPlain(it.more,w-18);
+  if(!foot)foot=ulFoot('i',it.id,w-18);
+  var h=7+12+14+a.length*10+5+b.length*10+6+ulFootH(foot)+5,R=unlkTipPlace(tile,w,h),y=R.y+7;
   panel(R,c,'#070910');ctx.fillStyle=c;ctx.fillRect(R.x,R.y,3,R.h);
   txt(it.name,R.x+10,y,c);y+=12;
   txt(RARITY[it.r].k+' ITEM',R.x+10,y,'#55708f');y+=14;
   for(k=0;k<a.length;k++){txt(a[k],R.x+10,y,'#e6eefb');y+=10;}
   y+=5;for(k=0;k<b.length;k++){txt(b[k],R.x+10,y,'#9fb4cf');y+=10;}
-  y+=6;txt(foot,R.x+10,y,itemLocked(it)?'#ff9a9a':'#5ce07a');
+  y+=6;ulFootDraw(foot,R.x+10,y,w-20);
 }
 function drawUnlocks(){
   ctx.fillStyle='rgba(5,4,12,0.92)';ctx.fillRect(0,0,W,H);
@@ -14694,16 +14777,25 @@ function drawUnlocks(){
     for(i=0;i<W_ORDER.length;i++){
       id=W_ORDER[i];c=WEAPONS[id].col;r=unlkCell(i,2,80,WCH,WCG);
       if(i===W_ORDER.length-1&&W_ORDER.length%2===1)r.x=Math.round((W-r.w)/2);
-      panel(r,c,'rgba(10,15,28,0.85)');
-      ctx.fillStyle=c;ctx.fillRect(r.x,r.y,4,r.h);
+      var wl=wLocked(id);
+      panel(r,wl?'#3a4a68':c,'rgba(10,15,28,0.85)');
+      ctx.fillStyle=wl?'#3a4a68':c;ctx.fillRect(r.x,r.y,4,r.h);
       /* the icon at twice size, in a well of its own */
       ctx.fillStyle='#070a12';ctx.fillRect(r.x+10,r.y+wpad,72,r.h-wpad*2);
+      if(wl)ctx.globalAlpha=0.28;
       ctx.save();ctx.translate(r.x+46,r.y+Math.round(r.h/2));ctx.scale(2,2);
-      drawWIcon(id,0,0);ctx.restore();
-      txt(WEAPONS[id].name,r.x+92,r.y+wy0,'#ffffff');
-      var tag=id==='mg'?'STARTING WEAPON':'UNLOCKED';
-      txt(tag,r.x+r.w-8-txtW(tag),r.y+wy0,id==='mg'?C_GOLD:'#5ce07a');
+      drawWIcon(id,0,0);ctx.restore();ctx.globalAlpha=1;
+      if(wl)drawIcon(IC_LOCK,r.x+72,r.y+wpad+2,'#ff9a9a');
+      txt(WEAPONS[id].name,r.x+92,r.y+wy0,wl?'#9fb4cf':'#ffffff');
+      /* V3.33: fitted from the start, open from the start, earned, or not yet */
+      var tag=id==='mg'?'STARTING WEAPON':(wl?'LOCKED':(START_WPN[id]?'STARTER PACK':'UNLOCKED'));
+      txt(tag,r.x+r.w-8-txtW(tag),r.y+wy0,id==='mg'?C_GOLD:(wl?'#ff9a9a':'#5ce07a'));
       if(!tight){ctx.fillStyle=c;ctx.fillRect(r.x+92,r.y+wbar,14,2);}   /* no room under the name for it on four rows */
+      if(wl){
+        /* what it asks for, and how far along you are, in place of the lines */
+        var wf=ulFoot('w',id,r.w-100,true),wy=r.y+wl0;
+        for(k=0;k<wf.length&&k<3;k++){txt(wf[k].s,r.x+92,wy,wf[k].c);wy+=wlp;}
+      }else
       for(k=0;k<WEAPONS[id].lines.length;k++)
         txt(WEAPONS[id].lines[k],r.x+92,r.y+wl0+k*wlp,'#9fb4cf');
     }
@@ -14735,11 +14827,14 @@ function drawUnlocks(){
     for(i=0;i<T.length;i++){
       t=T[i];r=t.r;on=(i===hi);
       if(t.mod){
-        c=upColour(t.mod.id);
-        panel(r,on?'#ffffff':c,on?'#121a2c':'rgba(10,15,28,0.85)');
-        ctx.fillStyle=c;ctx.fillRect(r.x,r.y,3,r.h);
+        c=upColour(t.mod.id);var ml=modLocked(t.mod.id);
+        panel(r,on?'#ffffff':(ml?'#3a4a68':c),on?'#121a2c':'rgba(10,15,28,0.85)');
+        ctx.fillStyle=ml?'#3a4a68':c;ctx.fillRect(r.x,r.y,3,r.h);
+        if(ml)ctx.globalAlpha=0.28;
         drawModIcon(t.mod.id,r.x+Math.round((r.w-27)/2),r.y+Math.round((r.h-27-14)/2),3,c);
-        txt(t.mod.name,r.x+r.w/2,r.y+r.h-17,c,true);
+        ctx.globalAlpha=1;
+        if(ml)drawIcon(IC_LOCK,r.x+r.w-10,r.y+3,'#ff9a9a');      /* V3.33: not earned yet */
+        txt(t.mod.name,r.x+r.w/2,r.y+r.h-17,ml?'#55708f':c,true);
       }else{
         c=RARITY[t.item.r].col;
         if(t.rowLab)txt(t.rowLab,t.rowX,r.y+Math.round(r.h/2)-3,c);
@@ -14768,7 +14863,12 @@ function drawUnlocks(){
    you have to have met it - and neither does anything flown in Dev Mode,
    which shows everything without touching your real progress. */
 var oppTab=0,oppSel=-1,OPP_SEEN={};
-try{OPP_SEEN=JSON.parse(localStorage.getItem('vr_opp')||'{}')||{};}catch(e){OPP_SEEN={};}
+/* V3.33: everyone starts the Index again from nothing - the elemental
+   aliens and bosses are new, so what was met before them no longer counts.
+   It lives under a new name here and on the server, and the old record is
+   left alone, unread. */
+var OPP_STORE='vv_opp2';
+try{OPP_SEEN=JSON.parse(localStorage.getItem(OPP_STORE)||'{}')||{};}catch(e){OPP_SEEN={};}
 function oppKey(t){return t.boss?'b:'+t.nm:t.key;}
 function oppSeen(t){return devMode||!!OPP_SEEN[oppKey(t)];}
 /* V3.28: the Opposition Index follows the ACCOUNT, not the device. Before,
@@ -14787,12 +14887,12 @@ function progSync(){
   if(progBusy){progAgain=true;return;}
   progBusy=true;
   var tk=acct.token;
-  acctCall({op:'progress',token:tk,seen:OPP_SEEN},function(d){
+  acctCall({op:'progress2',token:tk,seen:OPP_SEEN},function(d){
     progBusy=false;
     if(acct&&acct.token===tk&&d&&d.ok&&d.seen&&typeof d.seen==='object'){
       var k,n=0;
       for(k in d.seen)if(Object.prototype.hasOwnProperty.call(d.seen,k)&&progKeyOk(k)&&!OPP_SEEN[k]){OPP_SEEN[k]=1;n++;}
-      if(n){try{localStorage.setItem('vr_opp',JSON.stringify(OPP_SEEN));}catch(e){}}
+      if(n){try{localStorage.setItem(OPP_STORE,JSON.stringify(OPP_SEEN));}catch(e){}}
     }
     if(progAgain){progAgain=false;progSync();}
   });
@@ -14802,6 +14902,225 @@ function progSoon(){
   progT=setTimeout(function(){progT=0;progSync();},3000);
 }
 try{window.addEventListener('online',function(){progSync();walSync();});}catch(e){}
+/* ================= UNLOCKS (V3.33) =================
+   Everyone starts from scratch: the starter pack below, and everything else
+   locked until it is earned. What each one asks for is counted in the runs
+   you fly yourself - not the AI, not Dev Mode, not a probed or practice run.
+   A run's counts are banked with its gold under the same run id and follow
+   the account the same way; the x counts are the best any one run reached,
+   the rest add up across every run. A thing that is earned is a key in the
+   purse ('ui:', 'um:' or 'uw:' and its id), so it can never be lost. The
+   summons are the bosses' - their first kill, see itemLocked. */
+var START_ITEMS={ballistic:1,laser:1,rage:1,clover:1,rhull:1,datacore:1,hollow:1,apierce:1,bounty:1,
+  oversurge:1,fragx:1,qlearn:1,leech:1,support:1,radar:1,shock:1,brave:1};
+var START_MODS={fire:1,dmg:1,crit:1,critd:1,pick:1,thrust:1,hull:1};
+var START_WPN={mg:1,shotgun:1};
+/* kind (i item, m mod, w weapon), id, the count it reads, how much, what it
+   says, and how to show it: t seconds, x a multiplier kept in hundredths */
+var UNL=[
+  ['i','salvtool','xwrk',1,'SALVAGE EVERY WRECK ON THE MAP IN ONE RUN.'],
+  ['i','booster','bst',3,'COLLECT 3 BOOSTER SURGES.'],
+  ['i','acoil','gems',10000,'COLLECT 10,000 XP GEMS.'],
+  ['i','capcell','blk',100,'BLOCK 100 HITS WITH A FORCE FIELD.'],
+  ['i','spikes','dmg',1000,'TAKE 1,000 DAMAGE. THE FORCE FIELD COUNTS, DODGES DO NOT.'],
+  ['i','plating','xbh',1,'TAKE A HIT FROM A BOSS AND LIVE.'],
+  ['i','spare','wrk',40,'SALVAGE 40 WRECKS.'],
+  ['i','bigger','xsz',100,'REACH +100% SIZE IN ONE RUN.'],
+  ['i','patience','xpat',180,'PICK UP A SURGE THAT HAS BEEN WAITING 3 MINUTES.','t'],
+  ['i','sswift','xnb',600,'GO 10 MINUTES OF ONE RUN WITHOUT A BOSS HITTING YOU.','t'],
+  ['i','fragmentor','frag',10000,'COLLECT 10,000 FRAGMENTS.'],
+  ['i','adren','lowk',500,'GET 500 KILLS WITH YOUR HULL UNDER 30%.'],
+  ['i','scav','salv',30,'SALVAGE 30 UPGRADES FROM WRECKS.'],
+  ['i','bossrush','boss',10,'KILL 10 BOSSES.'],
+  ['i','salvzone','ring',1000,'GET 1,000 KILLS FROM INSIDE A WRECK\'S SALVAGE RING.'],
+  ['i','steady','xstl',60,'HOLD STILL FOR A WHOLE MINUTE, AND LIVE.','t'],
+  ['i','hover','xhov',500,'GET 500 KILLS IN A ROW WITHOUT MOVING, IN ONE RUN.'],
+  ['i','overload','xcr',1,'GET ANY WEAPON TO 100% CRIT CHANCE.'],
+  ['i','siphon','kill',100000,'KILL 100,000 ALIENS.'],
+  ['i','torment','xtor',1000,'KILL 1,000 ALIENS WITHIN ONE MINUTE.'],
+  ['i','necro','xone',2500,'GET 2,500 ONE-HIT KILLS IN ONE RUN.'],
+  ['i','overkill','xok',1,'KILL AN ALIEN WITH ONE HIT WORTH 10 TIMES ITS FULL HEALTH.'],
+  ['i','healx','rep',10,'COLLECT 10 HULL REPAIR SURGES.'],
+  ['i','lucky','xitm',30,'OWN 30 ITEMS AT ONCE.'],
+  ['i','boom','bulk',25000,'GET 25,000 KILLS WITH MACHINE GUN, SHOTGUN OR SNIPER BULLETS.'],
+  ['i','exec','boss',100,'KILL 100 BOSSES.'],
+  ['i','statx','pick',1000,'CHOOSE AN UPGRADE 1,000 TIMES. AUTO LEVEL DOES NOT COUNT.'],
+  ['i','attract','xgem',5000,'COLLECT 5,000 XP GEMS IN ONE RUN.'],
+  ['i','phoenix','die',25,'DIE 25 TIMES.'],
+  ['m','field','inv',3,'COLLECT 3 INVULNERABILITY SURGES.'],
+  ['m','frame','hits',100,'TAKE 100 HITS.'],
+  ['m','surge','surg',25,'COLLECT 25 SURGES.'],
+  ['m','curse','xsf',1,'BEAT THE FINAL BOSS, STARFALL.'],
+  ['m','swift','xnh',300,'GO 5 MINUTES OF ONE RUN WITHOUT BEING HIT. A HIT ON THE FORCE FIELD COUNTS, A DODGE DOES NOT.','t'],
+  ['m','luck','xvol',1,'CHOOSE A VOLATILE UPGRADE. AUTO LEVEL DOES NOT COUNT.'],
+  ['m','xp','xlv',100,'REACH LEVEL 100 IN ONE RUN.'],
+  ['m','pierce','xpb',1,'KILL AN ALIEN WITH A SINGLE BULLET. A SHOTGUN PELLET COUNTS.'],
+  ['m','size','xmis',10,'KILL 10 ALIENS WITH ONE MISSILE.'],
+  ['m','dur','gas',300,'HAVE TOXIC GAS OUT FOR 5 MINUTES IN ALL.','t'],
+  ['w','sniper','crit',1000,'LAND 1,000 CRITS.'],
+  ['w','laser','xdm',300,'HAVE 3.00X DAMAGE IN ONE RUN.','x'],
+  ['w','missile','xhit',1000,'DEAL 1,000 OR MORE DAMAGE IN A SINGLE HIT.'],
+  ['w','pillar','frm',500,'DEAL 500 DAMAGE WITH THE DEFENSIVE FRAME.'],
+  ['i','blackhole','xvt',300,'SURVIVE 5 MINUTES OF VOLATILITY IN ONE RUN.','t'],
+  /* last, so the weapon that completes the set opens it in the same pass */
+  ['w','gas','allw',6,'UNLOCK EVERY OTHER WEAPON.']
+].map(function(a){return {k:a[0],id:a[1],s:a[2],n:a[3],txt:a[4],t:a[5]==='t',x:a[5]==='x'};});
+var UNL_BY={};UNL.forEach(function(r){UNL_BY[r.k+':'+r.id]=r;});
+function ulKey(r){return 'u'+r.k+':'+r.id.toUpperCase();}
+function ulReq(k,id){return UNL_BY[k+':'+id]||null;}
+function ulHave(k,id){var r=ulReq(k,id);return devMode||!r||!!WAL.buys[ulKey(r)];}
+function ulStarter(k,id){return !!(k==='i'?START_ITEMS:k==='m'?START_MODS:START_WPN)[id];}
+function modLocked(id){return !ulHave('m',id);}
+function wLocked(id){return !ulHave('w',id);}
+function ulName(r){
+  if(r.k==='i'){var it=itemById(r.id);return it?it.name:r.id;}
+  if(r.k==='w')return WEAPONS[r.id]?WEAPONS[r.id].name:r.id;
+  var u=UPGRADES.filter(function(q){return q.id===r.id;})[0];return (u?u.name:r.id)+' MOD';
+}
+/* ---- this run's counts ---- */
+var RU=null,UL_SRC='',UL_MISK=0,ulRing=false,ulTick=0,RUL=[];
+var UL_SUM=['inv','hits','surg','gems','wrk','frag','lowk','boss','kill','rep','bulk','die','crit','salv','ring','pick','gas','bst','blk','dmg','frm'],
+    UL_MAX=['xbh','xok','xcr','xtor','xone','xitm','xgem','xsf','xnh','xwrk','xstl','xhov','xvol','xlv','xmis','xsz','xpat','xnb','xpb','xhit','xdm','xvt'];
+function ruReset(){RU={tq:[],nh:0,nb:0,hov:0};ulTick=0;UL_SRC='';ulRing=false;RUL=[];ulToasts=[];}
+/* the counts the game keeps anyway, read live */
+function ruVal(k){
+  if(!RU)return 0;
+  if(k==='kill')return kills;if(k==='boss')return bossKills;
+  if(k==='gems'||k==='xgem')return gemsGot;if(k==='frag')return Math.floor(fragsTot);
+  if(k==='wrk')return salvDone;if(k==='xlv')return level||0;
+  return RU[k]||0;
+}
+function ruCounts(){return !!RU&&goldPays();}
+function ruMax(k,v){if(RU&&v>(RU[k]||0))RU[k]=v;}
+function ruAdd(k,v){if(RU)RU[k]=(RU[k]||0)+(v===undefined?1:v);}
+/* the account's count, with this run's so far on top */
+function ulTot(k){
+  /* TOXIC GAS: how many of the other weapons are open - earned or starter,
+     never Dev Mode's everything */
+  if(k==='allw')return W_ORDER.filter(function(id){var q=ulReq('w',id);return id!=='gas'&&(!q||!!WAL.buys[ulKey(q)]);}).length;
+  var mx=k.charAt(0)==='x',v=WAL.st[k]||0,r,x;
+  for(r in WAL.sr){x=WAL.sr[r][k]||0;v=mx?Math.max(v,x):v+x;}
+  if(ruCounts()){x=ruVal(k);v=mx?Math.max(v,x):v+x;}
+  return v;
+}
+/* anything newly earned is kept, and said - unless it came in from another
+   device, which is quiet. Mid-run it pops up (once you are back in play,
+   so it never sits on a card screen); either way the run summary lists
+   everything the run earned. */
+var ulToasts=[];
+function ulCheck(quiet){
+  var i,r,ch=false,again=true;
+  while(again){again=false;
+    for(i=0;i<UNL.length;i++){r=UNL[i];
+      if(WAL.buys[ulKey(r)]||ulTot(r.s)<r.n)continue;
+      WAL.buys[ulKey(r)]=1;ch=again=true;
+      if(!quiet){RUL.push(r);if(RU)ulToasts.push({r:r,t:0});}}}
+  if(ch){walSave();walSoon();}
+}
+/* ---- what the game tells it ---- */
+function ulHit(){if(!RU)return;RU.hits=(RU.hits||0)+1;RU.nh=0;}
+function ulTook(d,field){if(!RU||!(d>0))return;RU.dmg=(RU.dmg||0)+d;if(field)RU.blk=(RU.blk||0)+1;}
+function ulBossHit(){if(!RU)return;RU.nb=0;if(hp>0&&state===PLAY)RU.xbh=1;}
+function ulSurge(id,age){if(!RU)return;ruAdd('surg');
+  if(id==='inv')ruAdd('inv');else if(id==='repair')ruAdd('rep');else if(id==='boost')ruAdd('bst');
+  ruMax('xpat',Math.floor(age||0));}
+function ulKill(a){
+  if(!RU)return;
+  if(hp>0&&hp<hpMax()*0.30)ruAdd('lowk');
+  if(ulRing)ruAdd('ring');
+  var one=!a.t.boss&&ncOneShot(a);
+  if(one)ruAdd('xone');
+  if(UL_SRC==='mg'||UL_SRC==='sg'||UL_SRC==='sn'){ruAdd('bulk');if(one)RU.xpb=1;}
+  if(UL_SRC==='mis'){UL_MISK++;ruMax('xmis',UL_MISK);}
+  if(a.ok10)RU.xok=1;
+  RU.tq.push(runT);while(RU.tq.length&&RU.tq[0]<runT-60)RU.tq.shift();ruMax('xtor',RU.tq.length);
+  if(stillT>0){RU.hov++;ruMax('xhov',RU.hov);}
+  if(a.t.boss&&a.t.nm==='STARFALL')RU.xsf=1;
+}
+/* inside a wreck's ring: one still to salvage, or a done one SALVAGE
+   ENTHUSIAST keeps */
+function ulRingNow(){
+  for(var i=0;i<wrecks.length;i++){var w=wrecks[i];if(w.done&&!zoneOn())continue;
+    if(Math.abs(ship.x-w.x)<=WRECK_R&&Math.abs(ship.y-w.y)<=WRECK_R&&Math.hypot(ship.x-w.x,ship.y-w.y)<=WRECK_R)return true;}
+  return false;
+}
+function ulUpdate(dt){
+  if(!RU)return;
+  RU.nh+=dt;ruMax('xnh',RU.nh);RU.nb+=dt;ruMax('xnb',RU.nb);ruMax('xstl',stillT);
+  if(wi>=MAXWAVE){RU.vt=(RU.vt||0)+dt;ruMax('xvt',RU.vt);}   /* BLACK HOLE: time in VOLATILITY */
+  if(hasW('gas')&&wpn.gas&&wpn.gas.clouds&&wpn.gas.clouds.length)ruAdd('gas',dt);
+  ulRing=ulRingNow();
+  ulTick-=dt;if(ulTick>0)return;ulTick=0.5;
+  for(var i=0;i<loadW.length;i++)if(wCrit(loadW[i])>=PCT_FULL)RU.xcr=1;
+  ruMax('xsz',Math.round((upSize-1)*100));
+  ruMax('xdm',Math.floor(upDmg*100+1e-6));            /* LASER: the DAMAGE stat */
+  var n=0,k;for(k in itemN)n+=itemN[k]||0;ruMax('xitm',n);
+  if(ruCounts())ulCheck(false);
+}
+/* the run is over: its counts go in the purse beside its gold */
+function ulBank(rid){
+  if(!RU)return;
+  if(!retreated)RU.die=1;
+  var o={},i,k,v;
+  for(i=0;i<UL_SUM.length;i++){k=UL_SUM[i];v=Math.floor(ruVal(k));if(v>0)o[k]=v;}
+  for(i=0;i<UL_MAX.length;i++){k=UL_MAX[i];v=Math.floor(ruVal(k));if(v>0)o[k]=v;}
+  RU=null;ulToasts=[];
+  /* a guest's runs fold straight into its totals - there is nowhere to
+     send them, and they go up as one run when it signs in */
+  if(!acct){for(k in o)WAL.st[k]=k.charAt(0)==='x'?Math.max(WAL.st[k]||0,o[k]):(WAL.st[k]||0)+o[k];}
+  else WAL.sr[rid]=o;
+  ulCheck(false);
+}
+/* m:ss */
+function ulClock(s){s=Math.floor(s);return Math.floor(s/60)+':'+(s%60<10?'0':'')+(s%60);}
+/* The lines at the foot of a tip: open, from the starter pack, or locked
+   with what it asks for and how far along you are. */
+function ulFoot(k,id,w,bare){
+  var r=ulReq(k,id),out=[],have,v,ls,i;
+  if(!r||ulHave(k,id)){
+    out.push({s:ulStarter(k,id)?'UNLOCKED - STARTER PACK':(devMode&&r&&!WAL.buys[ulKey(r)]?'DEV MODE SHOWS IT UNLOCKED':'UNLOCKED'),c:'#5ce07a'});
+    return out;}
+  ls=wrapPlain((bare?'':'LOCKED - ')+r.txt,w);for(i=0;i<ls.length;i++)out.push({s:ls[i],c:'#ff9a9a'});
+  if(r.n>1){v=Math.min(r.n,ulTot(r.s));
+    out.push({s:(r.s.charAt(0)==='x'?'BEST RUN: ':'SO FAR: ')+(r.t?ulClock(v)+' / '+ulClock(r.n):
+      r.x?(Math.max(100,v)/100).toFixed(2)+'X / '+(r.n/100).toFixed(2)+'X':fmtN(v)+' / '+fmtN(r.n)),c:'#ffd34d',bar:v/r.n});}
+  return out;
+}
+function ulFootH(L){var h=0;L.forEach(function(l){h+=l.bar!==undefined?14:10;});return h;}
+function ulFootDraw(L,x,y,w){
+  L.forEach(function(l){txt(l.s,x,y,l.c);
+    if(l.bar!==undefined){var bw=w,bx=x;y+=10;ctx.fillStyle='#1a2236';ctx.fillRect(bx,y,bw,2);
+      ctx.fillStyle=l.c;ctx.fillRect(bx,y,Math.round(bw*Math.max(0,Math.min(1,l.bar))),2);y+=4;}
+    else y+=10;});
+}
+/* how many of a kind are open, for the section cards */
+function ulOpenOf(k){
+  var L=k==='i'?ITEMS.map(function(it){return it;}):k==='m'?unlkMods():W_ORDER.slice(),n=0;
+  L.forEach(function(x){if(k==='i'?!itemLocked(x):ulHave(k,k==='m'?x.id:x))n++;});
+  return n+' OF '+L.length+' UNLOCKED';
+}
+/* The popup when something is earned mid-run: one at a time, top middle. */
+var UL_TOAST_T=3.2;
+function updateUlToasts(dt){
+  if(!ulToasts.length||state!==PLAY)return;
+  if(ulToasts[0].t===0)sfx.win();
+  ulToasts[0].t+=dt;
+  if(ulToasts[0].t>=UL_TOAST_T)ulToasts.shift();
+}
+function drawUlToasts(){
+  if(!ulToasts.length||state!==PLAY)return;
+  var q=ulToasts[0],r=q.r,t=q.t,a=Math.min(1,t/0.2,(UL_TOAST_T-t)/0.3),nm=ulName(r),
+      w=Math.max(150,txtW(nm)+52),R={x:Math.round(W/2-w/2),y:30+Math.round((1-Math.min(1,t/0.2))*-10),w:w,h:30},
+      c=r.k==='i'?RARITY[(itemById(r.id)||{r:0}).r].col:r.k==='m'?upColour(r.id):WEAPONS[r.id].col;
+  ctx.globalAlpha=Math.max(0,a);
+  panel(R,c,'rgba(7,9,16,0.94)');ctx.fillStyle=c;ctx.fillRect(R.x,R.y,3,R.h);
+  if(r.k==='i')drawItemIcon(itemById(r.id),R.x+7,R.y+3,2);
+  else if(r.k==='m')drawModIcon(r.id,R.x+8,R.y+4,2,c);
+  else{ctx.save();ctx.translate(R.x+19,R.y+15);drawWIcon(r.id,0,0);ctx.restore();}
+  txt('UNLOCKED',R.x+38,R.y+5,'#5ce07a');
+  txt(nm,R.x+38,R.y+16,c);
+  ctx.globalAlpha=1;
+}
 /* ================= GOLD (V3.30) =================
    The game's one currency, earned by runs and spent on the ship: more
    weapon and mod slots, refreshes, skips and banishes, the Gold Contract,
@@ -14814,7 +15133,7 @@ try{window.addEventListener('online',function(){progSync();walSync();});}catch(e
    Runs the board would not take - the AI, Dev Mode, practice jumps, a
    probed run - pay nothing. */
 var GOLD_ALIEN={scout:1,mite:1,drone:2,splitter:3,brute:4,diver:4,bulwark:5,
-  carapace:6,knitter:6,phantom:7,colossus:12};
+  carapace:6,knitter:6,phantom:7,gale:7,comet:10,colossus:12};
 var GOLD_BOSS={'INFERNO':150,'GLACIER':250,'THORNHEART':400,'TEMPEST':550,'CYCLONE':750,'STARFALL':1000};
 var C_COIN='#ffd34d',C_COIN_DK='#a8740f',C_COIN_HI='#fff6c8';
 /* The Ship page, top to bottom. base is what every new player starts
@@ -14858,10 +15177,18 @@ function buyKeyOk(k){return typeof k==='string'&&/^[a-z0-9]{1,6}(:[A-Z0-9 '_-]{1
    bought, so a purchase is just a key - two devices can never spend the same
    gold twice into a muddle, only add keys. A guest's purse is vv_gold; an
    account's is vv_gold_ plus its id, and a guest who signs in brings theirs. */
-var WAL={earned:0,runs:{},buys:{}},walCur='';
-function walKey(){return acct&&acct.h?'vv_gold_'+acct.h:'vv_gold';}
+/* V3.33: everyone started again - a new purse under a new name here and on
+   the server (the old one is left alone, unread). It also carries what
+   every run counted towards the unlocks: st, the account's totals as the
+   server last said, and sr, this device's runs it has not confirmed yet. */
+var WAL={earned:0,runs:{},buys:{},st:{},sr:{}},walCur='';
+var WAL_G='vv_gold2';
+function walKey(){return acct&&acct.h?WAL_G+'_'+acct.h:WAL_G;}
+function stKeyOk(k){return typeof k==='string'&&/^[a-z]{1,8}$/.test(k);}
+function stClean(o){var out={},k;if(o&&typeof o==='object')for(k in o)
+  if(stKeyOk(k)&&typeof o[k]==='number'&&o[k]>0&&isFinite(o[k]))out[k]=Math.floor(o[k]);return out;}
 function walRead(key){
-  var w=null,o={earned:0,runs:{},buys:{},isNew:true},k;
+  var w=null,o={earned:0,runs:{},buys:{},st:{},sr:{},isNew:true},k;
   try{w=JSON.parse(localStorage.getItem(key)||'null');}catch(e){w=null;}
   if(w&&typeof w==='object'){
     o.isNew=false;
@@ -14869,10 +15196,12 @@ function walRead(key){
     if(w.runs&&typeof w.runs==='object')for(k in w.runs)
       if(ridOk(k)&&typeof w.runs[k]==='number'&&w.runs[k]>=0)o.runs[k]=Math.floor(w.runs[k]);
     if(w.buys&&typeof w.buys==='object')for(k in w.buys)if(buyKeyOk(k))o.buys[k]=1;
+    o.st=stClean(w.st);
+    if(w.sr&&typeof w.sr==='object')for(k in w.sr)if(ridOk(k))o.sr[k]=stClean(w.sr[k]);
   }
   return o;
 }
-function walWrite(key,w){try{localStorage.setItem(key,JSON.stringify({earned:w.earned,runs:w.runs,buys:w.buys}));}catch(e){}}
+function walWrite(key,w){try{localStorage.setItem(key,JSON.stringify({earned:w.earned,runs:w.runs,buys:w.buys,st:w.st,sr:w.sr}));}catch(e){}}
 function walSave(){if(walCur)walWrite(walCur,WAL);}
 function walBal(){var g=WAL.earned,k;for(k in WAL.runs)g+=WAL.runs[k];for(k in WAL.buys)g-=buyPrice(k);return g;}
 function hullOwned(i){
@@ -14884,15 +15213,6 @@ function flameOwned(i){
   var t=FLAME_THEMES[i];if(!t)return false;
   return !FLAME_PRICE[t.k]||!!WAL.buys['f:'+t.k]||!!WAL.buys['kf:'+t.k];
 }
-/* Gold arrived with everything else starting fresh, but a colour you had
-   already picked is yours: once per device, whatever is being worn when the
-   first purse opens is kept, free. */
-function walKeep(){
-  try{if(localStorage.getItem('vv_keep'))return;localStorage.setItem('vv_keep','1');}catch(e){return;}
-  var h=SHIP_THEMES[shipTheme],f=FLAME_THEMES[flameTheme];
-  if(h&&!h.only&&HULL_PRICE[h.k])WAL.buys['kh:'+h.k]=1;
-  if(f&&FLAME_PRICE[f.k])WAL.buys['kf:'+f.k]=1;
-}
 /* off anything this purse does not own, back to the free ones */
 function cosmeticCheck(){
   if(!hullOwned(shipTheme))setShipTheme(1);
@@ -14903,17 +15223,19 @@ function walSwitch(){
   var key=walKey(),w,g,k;
   if(key===walCur)return;
   w=walRead(key);
-  if(acct&&walCur==='vv_gold'){
+  if(acct&&walCur===WAL_G){
     /* signing in: the guest's runs and buys join the account, and leave the
        device's guest purse so the next account to sign in here does not
-       get them too */
-    g=walRead('vv_gold');
+       get them too. Its unlock counts go up as one run of their own. */
+    g=walRead(WAL_G);
     for(k in g.runs)w.runs[k]=g.runs[k];
     for(k in g.buys)w.buys[k]=1;
-    try{localStorage.removeItem('vv_gold');}catch(e){}
+    for(k in g.sr)w.sr[k]=g.sr[k];
+    if(Object.keys(g.st).length)w.sr['g'+Date.now().toString(36)+Math.random().toString(36).slice(2,8)]=g.st;
+    try{localStorage.removeItem(WAL_G);}catch(e){}
   }
   walCur=key;WAL=w;
-  walKeep();walSave();cosmeticCheck();
+  ulCheck(true);walSave();cosmeticCheck();
   walSync();
 }
 /* Sends the runs the server has not confirmed and every purchase; gets back
@@ -14924,14 +15246,16 @@ function walSync(){
   if(!acct||!canFetch()||!walCur||walCur!==walKey())return;
   if(walBusy){walAgain=true;return;}
   walBusy=true;
-  var tk=acct.token,key=walCur,sent=Object.keys(WAL.runs).slice(0,200).map(function(r){return [r,WAL.runs[r]];});
-  acctCall({op:'wallet',token:tk,runs:sent,buys:Object.keys(WAL.buys)},function(d){
+  var tk=acct.token,key=walCur,sent=Object.keys(WAL.runs).slice(0,200).map(function(r){return [r,WAL.runs[r]];}),
+      sentS=Object.keys(WAL.sr).slice(0,200).map(function(r){return [r,WAL.sr[r]];});
+  acctCall({op:'wallet2',token:tk,runs:sent,stats:sentS,buys:Object.keys(WAL.buys)},function(d){
     walBusy=false;
     if(acct&&acct.token===tk&&walCur===key&&d&&d.ok&&typeof d.earned==='number'&&Array.isArray(d.buys)){
       sent.forEach(function(r){delete WAL.runs[r[0]];});
       WAL.earned=Math.max(0,Math.floor(d.earned));
       d.buys.forEach(function(k){if(buyKeyOk(k))WAL.buys[k]=1;});
-      walSave();
+      if(d.stats&&typeof d.stats==='object'){sentS.forEach(function(r){delete WAL.sr[r[0]];});WAL.st=stClean(d.stats);}
+      ulCheck(true);walSave();
     }
     if(walAgain){walAgain=false;walSync();}
   });
@@ -14978,10 +15302,12 @@ function goldAward(){
   RS={ok:ok,rows:rows,bosses:bosses,aG:aG,bG:bG,vol:vol,con:con,gcPct:gc*5,
       total:sub+con,before:walBal(),t0:performance.now(),done:false,tick:-1,chimed:false};
   if(ok){
-    if(RS.total>0)WAL.runs[Date.now().toString(36)+Math.random().toString(36).slice(2,10)]=RS.total;
+    var rid=Date.now().toString(36)+Math.random().toString(36).slice(2,10);
+    if(RS.total>0)WAL.runs[rid]=RS.total;
     for(i=0;i<fk.length;i++)WAL.buys['fk:'+fk[i]]=1;
+    ulBank(rid);                      /* V3.33: and what it counted towards the unlocks */
     walSave();walSync();
-  }
+  }else RU=null;
   RS.after=walBal();
 }
 function fmtN(n){n=Math.round(n);var s=String(Math.abs(n)).replace(/\B(?=(\d{3})+(?!\d))/g,',');return (n<0?'-':'')+s;}
@@ -15094,6 +15420,14 @@ function drawRunSummary(){
     drawCoin(rp.x+rp.w-10-gw-18,y,2);txtBig(gs,rp.x+rp.w-10-gw/2,y,C_COIN,2);
     y+=20;
     txtCoinC('YOU NOW HAVE',f>=1?R.after:R.before+shown,rp.x+rp.w/2,y,'#55708f','#a8935a');
+    /* V3.33: what this run unlocked, two to a line */
+    if(RUL.length){
+      y+=18;txt('UNLOCKED THIS RUN',rp.x+10,y,'#5ce07a');y+=12;
+      var cwU=Math.floor((rp.w-20)/2),maxU=Math.max(2,Math.floor((rp.y+rp.h-6-y)/10)*2),nU=Math.min(RUL.length,maxU);
+      for(i=0;i<nU;i++){var ru=RUL[i],cu=ru.k==='i'?RARITY[(itemById(ru.id)||{r:0}).r].col:ru.k==='m'?upColour(ru.id):WEAPONS[ru.id].col;
+        if(i===nU-1&&RUL.length>nU){txt('+'+(RUL.length-nU+1)+' MORE',rp.x+10+(i%2)*cwU,y+Math.floor(i/2)*10,'#9fb4cf');break;}
+        txt(ulName(ru),rp.x+10+(i%2)*cwU,y+Math.floor(i/2)*10,cu);}
+    }
   }
   if(!acct&&!(testRun||probed||devMode||autoPlay))txt('SIGN IN TO PUT YOUR RUNS ON THE BOARD AND KEEP YOUR GOLD ON EVERY DEVICE',W/2,H-30,'#55708f',true);
   txt(rsCounting()?(hasMouse()?'CLICK OR PRESS SPACE TO SKIP':'TAP TO SKIP'):(hasMouse()?'SPACE / CLICK FOR THE MENU':'TAP FOR THE MENU'),W/2,H-18,'#ffe066',true);
@@ -15199,49 +15533,49 @@ function oppList(tab){return tab?BOSSES:ROSTER.map(function(r){return TYPES[r.k]
 function oppName(t){return t.nm||t.key.toUpperCase();}
 var OPP_PLURAL={scout:'EMBERS',drone:'CINDERS',brute:'ICEBERGS',mite:'FLURRIES',
   splitter:'ICICLES',bulwark:'DYNAMOS',diver:'BOLTS',carapace:'BEETLES',
-  knitter:'BLOOMS',phantom:'WISPS',colossus:'ASTEROIDS'};
+  knitter:'BLOOMS',phantom:'WISPS',gale:'GALES',colossus:'ASTEROIDS',comet:'COMETS'};
 /* What makes each one what it is - each line checked against what the code
    actually does in the open field, not against the lane game's comments. */
 var OPP_ALIEN_TXT={
   scout:   'A FIRE TROOP. QUICK, FRAGILE AND EVERYWHERE - THE FIRST THING YOU MEET, AND IT COMES STRAIGHT AT YOU.',
   drone:   'A FIRE TROOP. A LUMP OF BURNING COAL: SLOWER THAN AN EMBER BUT TWO AND A HALF TIMES AS TOUGH. IT JUST KEEPS COMING.',
   brute:   'A FROST TROOP. SLOW AND HEAVY: FIVE TIMES AN EMBER\'S HEALTH, AND ONE OF THE HARDEST HITS IN THE SWARM.',
-  mite:    'A FROST TROOP, AND THE FASTEST THING OUT HERE. ONE HIT KILLS IT AT ANY DEPTH - THE DANGER IS THAT IT IS ALREADY ON YOU.',
+  mite:    'WHAT IS LEFT OF A BROKEN ICICLE, AND THE FASTEST THING OUT HERE. ONE HIT KILLS IT AT ANY DEPTH - THE DANGER IS THAT IT IS ALREADY ON YOU.',
   splitter:'A FROST TROOP. KILL IT AND IT SHATTERS INTO TWO FLURRIES, SO IT FILLS THE SPACE YOU JUST CLEARED.',
   bulwark: 'A LIGHTNING TROOP. AN ELECTRIC SHIELD SOAKS DAMAGE BEFORE ITS HULL TAKES ANY. IT CROSSES YOUR FRONT, THEN LUNGES.',
   diver:   'A LIGHTNING TROOP. STARTS SLOW AND BUILDS TO THREE TIMES ITS SPEED, BARGING OTHER ALIENS OUT OF ITS WAY.',
   carapace:'A NATURE TROOP. ARMOURED: EVERY HIT ON IT DOES 6 LESS DAMAGE. IT WEAVES SIDE TO SIDE AS IT CLOSES IN.',
   knitter: 'A NATURE TROOP. HEALS EVERY ALIEN AROUND IT, AND MENDS ITSELF IF YOU STOP SHOOTING IT. KILL IT FIRST.',
   phantom: 'A WIND TROOP. FADES OUT FOR A MOMENT EVERY SECOND OR SO - YOUR SHOTS PASS STRAIGHT THROUGH IT WHILE IT IS GONE.',
-  colossus:'A METEOR TROOP. HUGE, SLOW AND THE TOUGHEST ALIEN THERE IS. ITS HIT IS THE HEAVIEST OF ANY ALIEN.'};
+  colossus:'A METEOR TROOP. HUGE, SLOW AND THE TOUGHEST ALIEN THERE IS. ITS HIT IS THE HEAVIEST OF ANY ALIEN.',
+  gale:    'A WIND TROOP. CIRCLES YOU AS IT CLOSES IN, THEN DARTS AT YOU ONCE IT IS NEAR. ITS HIT BLOWS YOU BACK.',
+  comet:   'A METEOR TROOP. HANGS BACK GLOWING, THEN CHARGES IN A STRAIGHT LINE AT FIVE TIMES ITS SPEED. IT CANNOT TURN MID-CHARGE, SO STEP ASIDE.'};
 /* Bosses differ from each other in health, speed and look, and nothing
    else, so that is what these say. */
 var OPP_BOSS_TXT={
-  'INFERNO':    'THE FIRE BOSS, AT 5:00. SLOW AND HEAVY - A SIEGE RATHER THAN A CHASE. THROWS VOLLEYS OF FIREBALLS THAT SET YOU BURNING.',
-  'GLACIER':    'THE FROST BOSS, AT 10:00. BREATHES A CONE OF FROST SHARDS - IT KEEPS THE AIM IT STARTED WITH, SO STEP OUT OF IT. A HIT CHILLS YOU.',
-  'THORNHEART': 'THE NATURE BOSS, AT 15:00. SPITS SEEDS THAT BURST INTO RINGS OF THORNS. A HIT ROOTS YOU TO THE SPOT.',
-  'TEMPEST':    'THE LIGHTNING BOSS, AT 20:00. MARKS LINES ACROSS THE FIELD, THEN LIGHTNING STRIKES DOWN THEM. A HIT CUTS OUT YOUR GUNS.',
-  'CYCLONE':    'THE WIND BOSS, AT 25:00. SENDS GUST WAVES, THEN TORNADOES THAT FOLLOW YOU. A HIT BLOWS YOU BACK.',
-  'STARFALL':   'THE METEOR BOSS, AT 30:00 - THE LAST AND THE TOUGHEST. CALLS METEORS DOWN ONTO MARKED CIRCLES, THEN THROWS A RING OF ROCKS.'};
-/* The facts under a description. V3.32: each boss's death brings the next
-   element's troops, so the nth boss brings element n+1. */
+  'INFERNO':    'THE FIRE BOSS. SLOW AND HEAVY - A SIEGE RATHER THAN A CHASE. THROWS VOLLEYS OF FIREBALLS THAT SET YOU BURNING.',
+  'GLACIER':    'THE FROST BOSS. BREATHES A CONE OF FROST SHARDS - IT KEEPS THE AIM IT STARTED WITH, SO STEP OUT OF IT. A HIT CHILLS YOU.',
+  'THORNHEART': 'THE NATURE BOSS. SPITS SEEDS THAT BURST INTO RINGS OF THORNS. A HIT ROOTS YOU TO THE SPOT.',
+  'TEMPEST':    'THE LIGHTNING BOSS. MARKS LINES ACROSS THE FIELD, THEN LIGHTNING STRIKES DOWN THEM. A HIT CUTS OUT YOUR GUNS.',
+  'CYCLONE':    'THE WIND BOSS. SENDS GUST WAVES, THEN TORNADOES THAT FOLLOW YOU. A HIT BLOWS YOU BACK.',
+  'STARFALL':   'THE METEOR BOSS - THE LAST AND THE TOUGHEST. CALLS METEORS DOWN ONTO MARKED CIRCLES, THEN THROWS A RING OF ROCKS.'};
+/* The facts under a description. V3.33: everything arrives on the clock. */
 function oppFacts(t,i){
   if(t.boss){
-    var nx=ELEMENTS[i+1];
     return [[i===0?'EVERY OTHER BOSS IS MEASURED AGAINST IT.':
                ('HEALTH '+(t.hpk||1).toFixed(2)+'X   SPEED '+(t.spk||1).toFixed(2)+'X THE INFERNO'),'#9fb4cf'],
             ['HITS FOR '+BOSS_HIT+'. KILLING IT REPAIRS YOUR HULL.','#ff9a9a'],
-            [nx?('ITS FALL BRINGS THE '+EL_NAME[nx]+' TROOPS.'):'ITS FALL OPENS VOLATILITY.','#ffd34d']];
+            ['ARRIVES AT '+clockTxt(BOSS_TIMES[i])+(i===BOSSES.length-1?'. ALL SIX DEAD OPENS VOLATILITY.':', KILLED OR NOT.'),'#ffd34d']];
   }
-  var g=0,j;for(j=0;j<ROSTER.length;j++)if(ROSTER[j].k===t.key)g=ROSTER[j].g;
+  var r=null,j;for(j=0;j<ROSTER.length;j++)if(ROSTER[j].k===t.key)r=ROSTER[j];
   return [['HITS FOR '+(HULL_DMG[t.key]||SEG)+'.','#ff9a9a'],
-          [g===0?'HERE FROM THE START.':('ARRIVES ONCE THE '+BOSSES[g-1].nm+' FALLS.'),'#ffd34d']];
+          [!r||r.at===0?'HERE FROM THE START.':(r.split?'COMES OUT OF A BROKEN ICICLE.':'ARRIVES AT '+clockTxt(r.at)+'.'),'#ffd34d']];
 }
 /* a first sighting: on the screen, in a run you are flying yourself */
 function oppSight(t){
   var k=oppKey(t);if(OPP_SEEN[k])return;
   OPP_SEEN[k]=1;
-  try{localStorage.setItem('vr_opp',JSON.stringify(OPP_SEEN));}catch(e){}
+  try{localStorage.setItem(OPP_STORE,JSON.stringify(OPP_SEEN));}catch(e){}
   progSoon();                         /* V3.28: to the account, a moment later */
   ups.push({s:'NEW SIGHTING  ',p:oppName(t),col:'#9fb4cf',pc:t.col,
             life:UP_LIFE*1.6,max:UP_LIFE*1.6});
@@ -15278,7 +15612,7 @@ function oppSprite(t,cx,cy,n,seen){
   ctx.drawImage(im,Math.round(cx-im.width/2),Math.round(cy-im.height/2));
 }
 function oppCell(i){
-  var n=oppList(oppTab).length,cols=oppTab?3:4,rows=Math.ceil(n/cols),
+  var n=oppList(oppTab).length,cols=oppTab?3:5,rows=Math.ceil(n/cols),
       top=80,bot=H-38,gap=8,h=Math.floor((bot-top-(rows-1)*gap)/rows),
       r=unlkCell(i,cols,top,h,gap),last=n-(rows-1)*cols;
   if(Math.floor(i/cols)===rows-1&&last<cols){       /* a short last row sits centred */
@@ -15606,8 +15940,8 @@ function tutSteps(){var pc=hasMouse(),fs=fsApi();return [
     'THE BAR ALONG THE BOTTOM FILLS TOWARDS YOUR NEXT LEVEL. YOUR LEVEL IS BOTTOM LEFT, YOUR XP BOTTOM RIGHT.'],
     'xp',{pref:['left','right','above'],w:230}],
   ['THE CLOCK AND BOSSES',['THE CLOCK SHOWS HOW LONG YOU HAVE LASTED.',
-    'SIX BOSSES ARRIVE, ONE EVERY FIVE MINUTES FROM '+clockTxt(BOSS_TIMES[0])+': FIRE, FROST, NATURE, LIGHTNING, WIND AND METEOR. THEY STAY UNTIL YOU KILL THEM, AND A BOSS HITS FOR '+BOSS_HIT+' - MORE THAN A NEW HULL CAN TAKE.',
-    'EACH ONE YOU KILL REPAIRS YOUR HULL, BRINGS THE NEXT ELEMENT\'S TROOPS, AND THE FIRST TIME UNLOCKS ITS POWER. KILL ALL SIX AND VOLATILITY BEGINS.'],
+    'EVERY 1:30 SOMETHING NEW ARRIVES: AN ELEMENT\'S TWO TROOPS, THEN ITS BOSS - FIRE, FROST, NATURE, LIGHTNING, WIND, THEN METEOR. THE FIRST BOSS COMES AT '+clockTxt(BOSS_TIMES[0])+'. BOSSES STAY UNTIL YOU KILL THEM, AND HIT FOR '+BOSS_HIT+' - MORE THAN A NEW HULL CAN TAKE.',
+    'EACH ONE YOU KILL REPAIRS YOUR HULL, AND THE FIRST TIME UNLOCKS ITS POWER. KILL ALL SIX AND VOLATILITY BEGINS.'],
     'clock',{pref:['below'],w:270}],
   ['SURGES',['SOMETIMES A KILL DROPS A SURGE: A POWER-UP SUCH AS DOUBLE XP, MORE DAMAGE, A HULL REPAIR OR A FEW SECONDS OF INVULNERABILITY.',
     'FLY OVER ONE TO USE IT. SURGES WAIT WHERE THEY DROPPED AND SHOW ON THE MAP, SO YOU CAN SAVE ONE FOR LATER.'],
@@ -16748,6 +17082,7 @@ function render(){
   }
   ctx.restore();
   if(buyAsk)drawBuyCard();             /* V3.30: over Unlocks or the customise page */
+  drawUlToasts();                      /* V3.33: something just earned */
   kfDraw();                            /* V3.28: the WASD / hover highlight */
   /* Drawn last and outside the screen-shake transform, over whatever screen is
      underneath. Opening it from Profile used to drop you to the menu first,
@@ -16954,6 +17289,7 @@ function frameBody(now){
   if(warpT>0)warpT=Math.max(0,warpT-dt);
   if(uiT>0)uiT=Math.max(0,uiT-dt);
   if(fsMsgT>0)fsMsgT=Math.max(0,fsMsgT-dt);
+  updateUlToasts(dt);
   if(window.__slow){var _a=performance.now();for(var s0=0;s0<steps;s0++)update(dt/steps);var _b=performance.now();render();
     var _c=performance.now();
     if(_c-_a>16)window.__slow.push({at:+runT.toFixed(1),upd:+(_b-_a).toFixed(1),
@@ -16998,6 +17334,12 @@ try{
 }catch(e){}
 /* A window onto the run for the test harnesses. Read-only. */
 window.__E={
+  /* V3.33: the unlocks - read only */
+  unl:function(){var o={};UNL.forEach(function(r){o[r.k+':'+r.id]={have:!!WAL.buys[ulKey(r)],tot:ulTot(r.s),n:r.n,s:r.s};});
+    return {req:o,st:JSON.parse(JSON.stringify(WAL.st)),sr:JSON.parse(JSON.stringify(WAL.sr)),ru:RU?JSON.parse(JSON.stringify(RU)):null,
+      toasts:ulToasts.map(function(t){return t.r.k+':'+t.r.id;}),key:walCur,
+      locked:{items:ITEMS.filter(itemLocked).map(function(it){return it.id;}),mods:unlkMods().filter(function(u){return modLocked(u.id);}).map(function(u){return u.id;}),
+        weapons:W_ORDER.filter(wLocked)}};},
   /* V3.30: the purse, this run's gold and the limits - read only */
   gold:function(){return {bal:walBal(),earned:WAL.earned,runs:JSON.parse(JSON.stringify(WAL.runs)),buys:Object.keys(WAL.buys).sort(),
     key:walCur,lv:{ws:shipLv('ws'),ms:shipLv('ms'),rf:shipLv('rf'),sk:shipLv('sk'),bn:shipLv('bn'),gc:shipLv('gc')},
@@ -17652,7 +17994,7 @@ window.__E={
 /* Everything above that can change a run marks it as touched. The few that
    only READ are left alone, so looking does not cost a run its place. */
 (function(){
-  var readOnly={gold:1,rsShow:1,boardRects:1,cz:1,mus:1,holeTest:1,ins:1,runInfo:1,farWhere:1,ultras:1,rares:1,audio:1,s:1,vel:1,opp:1,ui:1,items:1,stats:1,shardOdds:1,escSample:1,gemInfo:1,gemSum:1,board:1,banishGeo:1,surges:1,record:1,botDbg:1,botPick:1,map:1,chart:1,deck:1,mix:1,curve:1,wpn:1,near:1,kills:1,lu:1,
+  var readOnly={unl:1,gold:1,rsShow:1,boardRects:1,cz:1,mus:1,holeTest:1,ins:1,runInfo:1,farWhere:1,ultras:1,rares:1,audio:1,s:1,vel:1,opp:1,ui:1,items:1,stats:1,shardOdds:1,escSample:1,gemInfo:1,gemSum:1,board:1,banishGeo:1,surges:1,record:1,botDbg:1,botPick:1,map:1,chart:1,deck:1,mix:1,curve:1,wpn:1,near:1,kills:1,lu:1,
                 luBtns:1,bosses:1,head:1,shotLogGet:1,dummyHits:1,dummyHp:1,curseStats:1,
                 wstat:1,wtip:1,dealt:1,losTo:1,tut:1,wrecks:1,acct:1,geom:1,bshotList:1,shipAt:1,solidsView:1,sfxPlay:1,look:1};
   Object.keys(window.__E).forEach(function(k){
