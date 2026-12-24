@@ -1658,7 +1658,7 @@ function bulletDmg(){return DMG*upDmg;}
 function pct(m){return Math.round((m-1)*100);}
 
 /* ================= waves ================= */
-var VERSION='V3.38';
+var VERSION='V3.39';
 var MAXWAVE=100;
 /* Difficulty is carried by HP, speed, concurrency and spawn rate rather than
    by ever-longer waves, so a late wave is savage but still finishes. */
@@ -13698,10 +13698,14 @@ function waveTxtRect(){
   wX=Math.max(scoreEnd,Math.min(wX,heartsLeft()-5-w));
   return {x:wX-3,y:1,w:w+6,h:FH+5};
 }
+/* V3.39: whole seconds are cut down, never rounded. Rounding showed 2:59.6
+   as 2:60 for a moment before 3:00 (and 1:09.6 as 1:010), and 59.96 seconds
+   as 60.0S. A stopwatch only ever shows a second once it has passed. */
 function clockTxt(t){
-  var m=Math.floor(t/60),sec=t-m*60;
-  if(m<=0)return sec.toFixed(1)+'S';
-  return m+':'+(sec<10?'0':'')+sec.toFixed(0);
+  t=Math.max(0,t||0);
+  if(t<60)return (Math.floor(t*10+1e-6)/10).toFixed(1)+'S';
+  var s=Math.floor(t+1e-6),m=Math.floor(s/60),sec=s%60;
+  return m+':'+(sec<10?'0':'')+sec;
 }
 /* The HUD while you are flying. The purple bar and the hearts belonged to a
    game played inside a 360-wide lane with a readout strip above it; with the
