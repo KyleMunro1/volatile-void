@@ -1658,7 +1658,7 @@ function bulletDmg(){return DMG*upDmg;}
 function pct(m){return Math.round((m-1)*100);}
 
 /* ================= waves ================= */
-var VERSION='V3.42';
+var VERSION='V3.43';
 var MAXWAVE=100;
 /* Difficulty is carried by HP, speed, concurrency and spawn rate rather than
    by ever-longer waves, so a late wave is savage but still finishes. */
@@ -10040,15 +10040,16 @@ function inRect(r,x,y){
    finger is from where it went down rather than just eight. Lift it and the
    stick goes and the ship coasts. Only fingers: the mouse is for the buttons
    and the keys fly.
-   V3.40: slide past the rim and the centre is pulled along behind the thumb,
-   one rim's width back. It used to stay where the finger first landed, so a
-   thumb that had wandered 2cm out had to come all the way back across it
-   before the ship would turn round - a 180 felt like a second of lag. Now
-   turning round is never more than the rim plus the dead zone away. */
+   V3.43: the centre stays exactly where the finger first landed, for as
+   long as it is held (V3.40 dragged it along behind the thumb; that is
+   gone). And it is a real centre point: once the finger has moved off it,
+   crossing back over it flips the ship to the other side there and then -
+   the dead zone only guards a finger that has just landed and is resting,
+   so it does not creep. Crossing used to take the dead zone's 6 more. */
 /* V2.196: half as big again (26 and 9) - easier to see where your thumb
    is and which way it is pushing */
-var STICK_R=39,STICK_DEAD=6,STICK_KR=13;
-var stick={on:false,id:null,bx:0,by:0,kx:0,ky:0};
+var STICK_R=39,STICK_DEAD=6,STICK_DEAD_ON=1,STICK_KR=13;   /* V3.43: 1 once it has moved */
+var stick={on:false,id:null,bx:0,by:0,kx:0,ky:0,armed:false};
 function gxy(t){return cvXY(t.clientX,t.clientY);}
 function stickTouch(list){
   if(!list)return null;
@@ -10058,15 +10059,14 @@ function stickTouch(list){
 function stickStart(e){
   var t=e.changedTouches&&e.changedTouches[0];if(!t)return;
   var p=gxy(t);
-  stick.on=true;stick.id=t.identifier;
+  stick.on=true;stick.id=t.identifier;stick.armed=false;
   stick.bx=stick.kx=p[0];stick.by=stick.ky=p[1];
 }
 function stickMove(e){
   var t=stickTouch(e.touches);if(!t)return;
   var p=gxy(t);
-  stick.kx=p[0];stick.ky=p[1];
-  var dx=p[0]-stick.bx,dy=p[1]-stick.by,d=Math.hypot(dx,dy);
-  if(d>STICK_R){stick.bx=p[0]-dx/d*STICK_R;stick.by=p[1]-dy/d*STICK_R;}   /* V3.40 */
+  stick.kx=p[0];stick.ky=p[1];      /* the centre, bx/by, never moves */
+  if(Math.hypot(p[0]-stick.bx,p[1]-stick.by)>=STICK_DEAD)stick.armed=true;
 }
 function stickEnd(e){
   if(!stick.on)return;
@@ -10078,7 +10078,7 @@ function stickEnd(e){
 function stickDir(){
   if(!stick.on)return null;
   var dx=stick.kx-stick.bx,dy=stick.ky-stick.by,d=Math.hypot(dx,dy);
-  if(d<STICK_DEAD)return null;
+  if(d<(stick.armed?STICK_DEAD_ON:STICK_DEAD))return null;
   return {x:dx/d,y:dy/d};
 }
 /* A ring and a knob, in whole pixels, see-through so the fight shows under
@@ -17583,6 +17583,10 @@ function frameBody(now){
   musSync();
   if(lsHum&&(state!==PLAY||!hasW('laser')||!wpn.laser.on))lsHumOff();
   var dt=(now-last)/1000;last=now;
+  /* V3.43: a gun's info pinned up on the pause page, the map or the cards
+     goes the moment that screen does - back on it, it has to be tapped
+     open again rather than still hanging there */
+  if(wTipPin&&!panesShown())wTipPin=null;
   /* V2.217: a frame that took longer than a twentieth of a second used to be
      cut down to one, so a struggling phone ran the whole game in slow motion
      - ten seconds to the clock's one. Up to a tenth of a second now runs as
