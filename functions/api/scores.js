@@ -96,6 +96,16 @@ function setup(db) {
         PRIMARY KEY (uid, rid))`),
       db.prepare(`CREATE TABLE IF NOT EXISTS w2_buys (
         uid TEXT NOT NULL, k TEXT NOT NULL, at INTEGER NOT NULL, PRIMARY KEY (uid, k))`),
+      /* V3.48: everyone started again for the buy system. An old copy of
+       * the game still calling "wallet2" only touches the w2 tables. */
+      db.prepare(`CREATE TABLE IF NOT EXISTS w3_gold (
+        uid TEXT NOT NULL, rid TEXT NOT NULL, g INTEGER NOT NULL, at INTEGER NOT NULL,
+        PRIMARY KEY (uid, rid))`),
+      db.prepare(`CREATE TABLE IF NOT EXISTS w3_stats (
+        uid TEXT NOT NULL, rid TEXT NOT NULL, s TEXT NOT NULL, at INTEGER NOT NULL,
+        PRIMARY KEY (uid, rid))`),
+      db.prepare(`CREATE TABLE IF NOT EXISTS w3_buys (
+        uid TEXT NOT NULL, k TEXT NOT NULL, at INTEGER NOT NULL, PRIMARY KEY (uid, k))`),
     ]).catch((e) => { ready = null; throw e; });
   }
   return ready;
@@ -400,7 +410,8 @@ export async function onRequest(context) {
      * unlocks. Gold and purchases as before; each run's counts are stored
      * once under its id, and what comes back is the account's totals -
      * summed, or for the x keys the best any one run reached. */
-    if (op === "wallet2") {
+    if (op === "wallet2" || op === "wallet3") {
+      const W = op === "wallet3" ? "w3" : "w2";   /* V3.48 */
       const runs = Array.isArray(body.runs) ? body.runs.slice(0, GOLD_RUNS_PER_CALL) : [];
       const stats = Array.isArray(body.stats) ? body.stats.slice(0, GOLD_RUNS_PER_CALL) : [];
       const buys = Array.isArray(body.buys) ? body.buys.slice(0, MAX_BUYS) : [];
@@ -409,28 +420,28 @@ export async function onRequest(context) {
         if (!Array.isArray(r) || !ridOk(r[0])) continue;
         const g = cleanInt(r[1], 0, GOLD_RUN_MAX);
         if (g === null) continue;
-        st.push(db.prepare("INSERT OR IGNORE INTO w2_gold (uid, rid, g, at) VALUES (?, ?, ?, ?)").bind(a.uid, r[0], g, now));
+        st.push(db.prepare(`INSERT OR IGNORE INTO ${W}_gold (uid, rid, g, at) VALUES (?, ?, ?, ?)`).bind(a.uid, r[0], g, now));
       }
       for (const r of stats) {
         if (!Array.isArray(r) || !ridOk(r[0])) continue;
         const o = cleanStats(r[1]);
         if (!o || !Object.keys(o).length) continue;
-        st.push(db.prepare("INSERT OR IGNORE INTO w2_stats (uid, rid, s, at) VALUES (?, ?, ?, ?)").bind(a.uid, r[0], JSON.stringify(o), now));
+        st.push(db.prepare(`INSERT OR IGNORE INTO ${W}_stats (uid, rid, s, at) VALUES (?, ?, ?, ?)`).bind(a.uid, r[0], JSON.stringify(o), now));
       }
-      const have = await db.prepare("SELECT COUNT(*) AS n FROM w2_buys WHERE uid = ?").bind(a.uid).first();
+      const have = await db.prepare(`SELECT COUNT(*) AS n FROM ${W}_buys WHERE uid = ?`).bind(a.uid).first();
       let room = MAX_BUYS - ((have && have.n) || 0);
       for (const k of buys) {
         if (room <= 0) break;
         if (!buyKeyOk(k)) continue;
-        st.push(db.prepare("INSERT OR IGNORE INTO w2_buys (uid, k, at) VALUES (?, ?, ?)").bind(a.uid, k, now));
+        st.push(db.prepare(`INSERT OR IGNORE INTO ${W}_buys (uid, k, at) VALUES (?, ?, ?)`).bind(a.uid, k, now));
         room--;
       }
       if (st.length) await db.batch(st);
-      const e = await db.prepare("SELECT COALESCE(SUM(g), 0) AS g FROM w2_gold WHERE uid = ?").bind(a.uid).first();
-      const b = await db.prepare("SELECT k FROM w2_buys WHERE uid = ?").bind(a.uid).all();
+      const e = await db.prepare(`SELECT COALESCE(SUM(g), 0) AS g FROM ${W}_gold WHERE uid = ?`).bind(a.uid).first();
+      const b = await db.prepare(`SELECT k FROM ${W}_buys WHERE uid = ?`).bind(a.uid).all();
       const t = await db.prepare(
         `SELECT j.key AS k, CASE WHEN substr(j.key, 1, 1) = 'x' THEN MAX(j.value) ELSE SUM(j.value) END AS v
-           FROM w2_stats, json_each(w2_stats.s) AS j WHERE w2_stats.uid = ? GROUP BY j.key`).bind(a.uid).all();
+           FROM ${W}_stats, json_each(${W}_stats.s) AS j WHERE ${W}_stats.uid = ? GROUP BY j.key`).bind(a.uid).all();
       const tot = {};
       for (const d of t.results || []) if (/^[a-z]{1,8}$/.test(d.k)) tot[d.k] = Math.min(Number(d.v) || 0, 1e12);
       return json({ ok: true, earned: (e && e.g) || 0, buys: (b.results || []).map((d) => d.k), stats: tot });

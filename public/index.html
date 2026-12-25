@@ -1658,7 +1658,7 @@ function bulletDmg(){return DMG*upDmg;}
 function pct(m){return Math.round((m-1)*100);}
 
 /* ================= waves ================= */
-var VERSION='V3.47';
+var VERSION='V3.48';
 var MAXWAVE=100;
 /* Difficulty is carried by HP, speed, concurrency and spawn rate rather than
    by ever-longer waves, so a late wave is savage but still finishes. */
@@ -6329,13 +6329,17 @@ function itemBanished(it){return !!banished[it.id];}
    unticked - and is then left out of your runs. The starter pack is always
    on. Kept on this device. */
 var ITEM_OFF={};
-try{ITEM_OFF=JSON.parse(localStorage.getItem('vv_itemoff')||'{}')||{};}catch(e){ITEM_OFF={};}
+/* V3.48: kept with the purse - each account on a device has its own, and
+   it starts again when the purse does */
+function itemOffKey(){return (walCur||WAL_G)+'_off';}
+function itemOffLoad(){var o={},k,r=null;try{r=JSON.parse(localStorage.getItem(itemOffKey())||'{}');}catch(e){r=null;}
+  if(r&&typeof r==='object')for(k in r)if(/^[a-z0-9]{1,16}$/.test(k))o[k]=1;ITEM_OFF=o;}
 function itemStarter(it){return !it.summon&&ulStarter('i',it.id);}
 function itemOff(it){return !itemStarter(it)&&!!ITEM_OFF[it.id];}
 function itemCanToggle(it){return !itemStarter(it)&&!itemLocked(it)&&itemBought(it);}
 function itemSetOff(it,off){
   if(off)ITEM_OFF[it.id]=1;else delete ITEM_OFF[it.id];
-  try{localStorage.setItem('vv_itemoff',JSON.stringify(ITEM_OFF));}catch(e){}}
+  try{localStorage.setItem(itemOffKey(),JSON.stringify(ITEM_OFF));}catch(e){}}
 function itemOut(it){return itemMaxed(it)||itemBanished(it)||itemLocked(it)||itemRunGot(it)||!itemBought(it)||itemOff(it);}
 /* V3.32: a SUMMON is locked until its boss has died to you once - a key
    in the gold purse, so it follows the account. Dev Mode sees them all. */
@@ -8754,7 +8758,7 @@ function isMine(r){return !!r&&!!acct&&!!r.h&&r.h===acct.h;}
    kill row nobody can get near from a starter kit. Era 50 stays in the store,
    unread. A device's best from era 50 is ignored here (lbBest checks the era),
    so BEST and the reconcile start fresh too. */
-var BOARD_ERA='51';
+var BOARD_ERA='52';     /* V3.48: wiped again for the buy system */
 function majorVer(){return LB.era||BOARD_ERA;}
 /* Your own run belongs to the current era, so it is only ever merged into
    that board - never onto the prealpha one, which is now frozen history. */
@@ -15706,8 +15710,11 @@ function buyKeyOk(k){return typeof k==='string'&&/^[a-z0-9]{1,6}(:[A-Z0-9 '_-]{1
    the server (the old one is left alone, unread). It also carries what
    every run counted towards the unlocks: st, the account's totals as the
    server last said, and sr, this device's runs it has not confirmed yet. */
+/* V3.48: everyone started again for the buy system - gold, purchases,
+   first kills and unlock counts - under vv_gold3 here and wallet3 on the
+   server. The V3.33 purse is left alone, unread. */
 var WAL={earned:0,runs:{},buys:{},st:{},sr:{}},walCur='';
-var WAL_G='vv_gold2';
+var WAL_G='vv_gold3';
 function walKey(){return acct&&acct.h?WAL_G+'_'+acct.h:WAL_G;}
 function stKeyOk(k){return typeof k==='string'&&/^[a-z]{1,8}$/.test(k);}
 function stClean(o){var out={},k;if(o&&typeof o==='object')for(k in o)
@@ -15759,7 +15766,7 @@ function walSwitch(){
     if(Object.keys(g.st).length)w.sr['g'+Date.now().toString(36)+Math.random().toString(36).slice(2,8)]=g.st;
     try{localStorage.removeItem(WAL_G);}catch(e){}
   }
-  walCur=key;WAL=w;
+  walCur=key;WAL=w;itemOffLoad();
   ulCheck(true);walSave();cosmeticCheck();
   walSync();
 }
@@ -15773,7 +15780,7 @@ function walSync(){
   walBusy=true;
   var tk=acct.token,key=walCur,sent=Object.keys(WAL.runs).slice(0,200).map(function(r){return [r,WAL.runs[r]];}),
       sentS=Object.keys(WAL.sr).slice(0,200).map(function(r){return [r,WAL.sr[r]];});
-  acctCall({op:'wallet2',token:tk,runs:sent,stats:sentS,buys:Object.keys(WAL.buys)},function(d){
+  acctCall({op:'wallet3',token:tk,runs:sent,stats:sentS,buys:Object.keys(WAL.buys)},function(d){
     walBusy=false;
     if(acct&&acct.token===tk&&walCur===key&&d&&d.ok&&typeof d.earned==='number'&&Array.isArray(d.buys)){
       sent.forEach(function(r){delete WAL.runs[r[0]];});
