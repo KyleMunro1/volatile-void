@@ -132,12 +132,18 @@ function cleanMajor(v) {
   const s = String(v ?? "1").replace(/[^0-9]/g, "");
   return s.slice(0, 4) || "1";
 }
+/* V3.49: the ship as well as the hull - "BLUE", or "BLUE:MISSILE" for any
+ * ship but the first. An unknown ship is dropped and the hull kept. */
+const SHIP_TYPES = ["SHOTGUN", "MISSILE", "SNIPER", "LASER", "PILLAR", "GAS"];
 function cleanShip(v, acct) {
-  const s = String(v);
-  if (!SHIPS.includes(s)) return "BLUE";
+  const raw = String(v);
+  const i = raw.indexOf(":");
+  let s = i >= 0 ? raw.slice(0, i) : raw;
+  const t = i >= 0 ? raw.slice(i + 1) : "";
+  if (!SHIPS.includes(s)) s = "BLUE";
   /* a personal hull only on the account it belongs to */
-  if ((s === "FAE" || s === "SABLE") && (!acct || acct.hull !== s)) return "BLUE";
-  return s;
+  if ((s === "FAE" || s === "SABLE") && (!acct || acct.hull !== s)) s = "BLUE";
+  return SHIP_TYPES.includes(t) ? s + ":" + t : s;
 }
 
 /* ---- bytes ---- */

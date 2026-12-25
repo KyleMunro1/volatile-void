@@ -433,6 +433,125 @@ var SHIP=['.......A.......',
 '...CCBBBBBCC...',
 '....CCCCCCC....',
 '......EFE......'];
+/* V3.49: SHIPS. Every ship is the same 15x15 frame - the same hitbox, the
+   same engine, the same places the guns bolt on - drawn in the same colour
+   slots, so any hull and flame paints any of them. What differs is the look
+   and the gun it starts with. VANGUARD is the ship everyone already flew,
+   and stays free; the rest are bought with gold once their gun has been
+   unlocked and bought. The names are placeholders. */
+var SHIP_TYPES=[
+  {id:'mg',name:'VANGUARD',w:'mg',rows:SHIP},
+  {id:'shotgun',name:'JUGGERNAUT',w:'shotgun',rows:[
+    '.....AAAAA.....',
+    '.....ABBBA.....',
+    '...AAABBBAAA...',
+    '..AABBBBBBBAA..',
+    '..ABBBBBBBBBA..',
+    'AAABBCBBBCBBAAA',
+    'ABBBBCBBBCBBBBA',
+    'ABBBBCBBBCBBBBA',
+    'ABBBBCBBBCBBBBA',
+    'ABBBBCBBBCBBBBA',
+    'AABBBBBBBBBBBAA',
+    'CCCCBBBBBBBCCCC',
+    'CCCCCBBBBBCCCCC',
+    'CCC.CCCCCCC.CCC',
+    '......EFE......']},
+  {id:'missile',name:'HORNET',w:'missile',rows:[
+    '.......A.......',
+    '.......A.......',
+    '......ABA......',
+    '......AIA......',
+    '......AIA......',
+    '......ABA......',
+    '.....AABAA.....',
+    '....AABBBAA....',
+    '...AABBBBBAA...',
+    '..AABBBBBBBAA..',
+    '.AABBBBBBBBBAA.',
+    'ACCCCBBBBBCCCCA',
+    '....ACBBBCA....',
+    '...AACCCCCAA...',
+    '......EFE......']},
+  {id:'sniper',name:'NEEDLE',w:'sniper',rows:[
+    '.......A.......',
+    '.......A.......',
+    '......ABA......',
+    '......ABA......',
+    '......ABA......',
+    '......AIA......',
+    '......ABA......',
+    '.....ABBBA.....',
+    '....AABBBAA....',
+    '...AABBBBBAA...',
+    '..AABBBBBBBAA..',
+    'AAABBBBBBBBBAAA',
+    'CCCCCBBBBBCCCCC',
+    '....CCCCCCC....',
+    '......EFE......']},
+  {id:'laser',name:'PRISM',w:'laser',rows:[
+    '....A.....A....',
+    '....AA...AA....',
+    '....ABA.ABA....',
+    '....ABAAABA....',
+    '....ABBIBBA....',
+    '...AABBIBBAA...',
+    '...ABBBIBBBA...',
+    '..AABBBIBBBAA..',
+    '.AABBBBBBBBBAA.',
+    'AABBBBBBBBBBBAA',
+    'ABBCCBBBBBCCBBA',
+    'ABC..CBBBC..CBA',
+    'AC....CBC....CA',
+    'C.....CCC.....C',
+    '......EFE......']},
+  {id:'pillar',name:'BASTION',w:'pillar',rows:[
+    '.......A.......',
+    '......ABA......',
+    '....AABBBAA....',
+    '...ABBCCCBBA...',
+    '..ABBCAAACBBA..',
+    '.ABBCAIIIACBBA.',
+    '.ABBCAIIIACBBA.',
+    'AABBCAIIIACBBAA',
+    'ABBBBCAAACBBBBA',
+    'ABBBBBCCCBBBBBA',
+    '.ABBBBBBBBBBBA.',
+    '..CBBBBBBBBBC..',
+    '...CCBBBBBCC...',
+    '....CCCCCCC....',
+    '......EFE......']},
+  {id:'gas',name:'VENOM',w:'gas',rows:[
+    '......AAA......',
+    '.....AABAA.....',
+    '.....ABBBA.....',
+    '....AABBBAA....',
+    '..AAABBBBBAAA..',
+    '.AQQABBBBBAQQA.',
+    'AQqQABBBBBAQqQA',
+    'AQqQBBBBBBBQqQA',
+    'AQqQBBBBBBBQqQA',
+    '.AQABBBBBBBAQA.',
+    '..ABBBBBBBBBA..',
+    '..CCBBBBBBBCC..',
+    '...CCBBBBBCC...',
+    '....CCCCCCC....',
+    '......EFE......']}
+];
+var SHIP_PRICE=5000,shipType=0;
+try{var _sty=localStorage.getItem('vv_shiptype');
+  for(var sti=0;sti<SHIP_TYPES.length;sti++)if(SHIP_TYPES[sti].id===_sty)shipType=sti;}catch(e){}
+/* what is flown now: an AI run always flies VANGUARD */
+function shipRowsNow(){return (aiLook?SHIP_TYPES[0]:(SHIP_TYPES[shipType]||SHIP_TYPES[0])).rows;}
+function shipTypeIdx(id){for(var i=0;i<SHIP_TYPES.length;i++)if(SHIP_TYPES[i].id===id)return i;return 0;}
+/* the board's ship key: the hull, and the ship when it is not VANGUARD -
+   "BLUE", or "BLUE:MISSILE" for a HORNET in blue */
+function shipKeyParts(k){
+  var s0=String(k||''),i=s0.indexOf(':'),t=0;
+  if(i>=0){t=shipTypeIdx(s0.slice(i+1).toLowerCase());s0=s0.slice(0,i);}
+  return {hull:s0,type:t};
+}
+function shipKeyNow(){return SHIP_THEMES[shipTheme].k+(shipType?':'+SHIP_TYPES[shipType].id.toUpperCase():'');}
 var SCOUT=[
 '..F...F...F..',
 '..EF.FEF.FE..',
@@ -884,7 +1003,17 @@ try{var _st=localStorage.getItem('vr_ship');
 for(var ti=0;ti<SHIP_THEMES.length;ti++){
   /* no glint declared means the edge is simply part of the wing */
   if(!SHIP_THEMES[ti].H)SHIP_THEMES[ti].H=SHIP_THEMES[ti].A;
-  SHIP_THEMES[ti].icon=mk(SHIP,SHIP_THEMES[ti]);
+}
+/* V3.49: the swatches show the ship you fly, in each hull */
+function shipIcons(){var rows=(SHIP_TYPES[shipType]||SHIP_TYPES[0]).rows;
+  for(var i=0;i<SHIP_THEMES.length;i++)SHIP_THEMES[i].icon=mk(rows,SHIP_THEMES[i]);}
+shipIcons();
+function setShipType(i){
+  if(!SHIP_TYPES[i])i=0;
+  shipType=i;
+  try{localStorage.setItem('vv_shiptype',SHIP_TYPES[i].id);}catch(e){}
+  if(typeof CUST_SPR!=='undefined')CUST_SPR={};
+  shipIcons();rebuildShip();
 }
 /* Engine flame colours. Bullet colours used to sit here, but every weapon
    draws its rounds in its own colour now, so a bullet colour changed nothing
@@ -940,6 +1069,7 @@ function syncAiLook(){
 var MENU_SHIP_K=9,SHIP_RUN_K=2,SHIP_SPR,MENU_SHIP,SHIP_1X;
 function rebuildShip(){
   if(typeof HULL_CACHE!=='undefined'){HULL_CACHE={};HULL_CN=0;}
+  SHIP=shipRowsNow();                                      /* V3.49 */
   var sp=mk(SHIP,aiLook?aiOver():shipOver(shipTheme));
   /* The 1x hull is kept as well as the 2x and 9x ones. The launch draws from
      THIS at whatever size it is passing through, so every frame is a plain
@@ -1658,7 +1788,7 @@ function bulletDmg(){return DMG*upDmg;}
 function pct(m){return Math.round((m-1)*100);}
 
 /* ================= waves ================= */
-var VERSION='V3.48';
+var VERSION='V3.49';
 var MAXWAVE=100;
 /* Difficulty is carried by HP, speed, concurrency and spawn rate rather than
    by ever-longer waves, so a late wave is savage but still finishes. */
@@ -3388,12 +3518,13 @@ function kfItems(){
   /* V3.29: the rest of the screens with buttons - and every BACK */
   if(state===UNLK){
     if(unlkTab<0){
-      for(i=0;i<UNLK_TABS.length;i++)(function(j){add(unlkCardRect(j),function(){pressed(unlkCardRect(j));unlkOpen(j);});})(i);
+      UNLK_ORDER.forEach(function(j){add(unlkCardRect(j),function(){pressed(unlkCardRect(j));unlkOpen(j);});});   /* V3.49: in the order shown */
       add(unlkBackRect(),function(){pressed(unlkBackRect());sfx.back();state=MENU;});
     }else{
-      for(i=0;i<UNLK_TABS.length;i++)(function(j){add(unlkTab3Rect(j),function(){if(unlkTab!==j){sfx.pick();unlkTab=j;unlkSel=-1;}});})(i);
+      UNLK_ORDER.forEach(function(j){add(unlkTab3Rect(j),function(){if(unlkTab!==j){sfx.pick();unlkTab=j;unlkSel=-1;}});});
       /* V3.30: the Ship page's BUY buttons, top to bottom */
       if(unlkTab===3)for(i=0;i<SHIP_UP.length;i++)(function(j){add(shipBuyRect(j),function(){pressed(shipBuyRect(j));shipTryBuy(j);},SHIP_UP[j].col);})(i);
+      if(unlkTab===4)unlkShipCards().forEach(function(q){add(q.r,function(){shipCardTap(q.i,q.r);},'#5ce07a');});   /* V3.49 */
       add(unlkBackRect(),function(){sfx.back();unlkSel=-1;unlkFoc=-1;unlkTab=-1;});
     }
     return L;
@@ -3730,12 +3861,12 @@ function custHover(){
 /* the big ship for any hull and flame, built once each and kept */
 var CUST_SPR={};
 function custSprite(h,f){
-  var key=h+'/'+f+'/'+CUST_K;
+  var key=h+'/'+f+'/'+CUST_K+'/'+shipType;          /* V3.49: and the ship */
   if(!CUST_SPR[key]){
     var o={},k,fl=FLAME_THEMES[f]||FLAME_THEMES[0];
     for(k in SHIP_THEMES[h])o[k]=SHIP_THEMES[h][k];
     o.E=fl.O;o.F=fl.Y;
-    CUST_SPR[key]=scaleK(mk(SHIP,o),CUST_K);
+    CUST_SPR[key]=scaleK(mk((SHIP_TYPES[shipType]||SHIP_TYPES[0]).rows,o),CUST_K);
   }
   return CUST_SPR[key];
 }
@@ -4000,7 +4131,7 @@ function gpActivate(i){
   else if(lab==='TUTORIAL'){sfx.open();setPage=0;tutStart();}
   /* reset() clears autoPlay - it is the one caller that wants it back.
      testRun is what keeps it off the leaderboard: the board is for people. */
-  else if(lab==='AI RUN'){sfx.open();setPage=0;testRun=true;reset();autoPlay=true;}
+  else if(lab==='AI RUN'){sfx.open();setPage=0;testRun=true;reset();autoPlay=true;loadW=['mg'];}
 }
 /* Dispatched on the row's label, not its position. The list differs between
    the menu and a paused run and has been reordered more than once; an
@@ -4527,7 +4658,7 @@ function reset(){
   DFIELD.x0=1;DFIELD.x1=0;DFIELD.y0=1;DFIELD.y1=0;
   DFIELD.deb=[];DFIELD.solid=[];
   ship={x:0,y:0};cam={x:0,y:0};vel={x:0,y:0};aim=-Math.PI/2;head=-Math.PI/2;
-  loadW=['mg'];loadM=[];wpnReset();
+  loadW=[shipStartW()];loadM=[];wpnReset();             /* V3.49: the ship's own gun */
   SHIP_Y=0;LINE_Y=SHIP_H/2;
   /* The bot drives by setting ptr.active every frame and never clears it, so
      a run started straight after one - by keyboard, with no tap release and
@@ -4694,7 +4825,7 @@ function wreckSprite(w){
   if(w.spr)return w.spr;
   var th=SHIP_THEMES.filter(function(t){return !t.only;}),
       T=th[Math.floor(hash2(w.id,8,4409)*th.length)],
-      rows=SHIP,h=rows.length,wd=rows[0].length,
+      rows=SHIP_TYPES[Math.floor(hash2(w.id,12,4417)*SHIP_TYPES.length)%SHIP_TYPES.length].rows,h=rows.length,wd=rows[0].length,
       c=document.createElement('canvas'),g,x,y,ch,col,dl,sx,sy,
       a=hash2(w.id,9,4411)*Math.PI,cx=4+hash2(w.id,10,4413)*7,cy=3+hash2(w.id,11,4415)*7,
       nx=-Math.sin(a),ny=Math.cos(a);
@@ -6794,7 +6925,7 @@ function drawBanishBtn(){
     txt('BANISH  -  '+banishLeft+' LEFT',cx,r.y+Math.round((r.h-FH)/2),'#ff9a9a',true);
     if(shardDead)txt('ITEM IS ALREADY AT MAX EFFECTIVENESS, BANISH NECESSARY',cx,r.y+r.h+6,'#ff4a4a',true);
   }else if(banishLeft<=0&&!itemOut(it)){
-    txt(BANISH_MAX>0?'NO BANISHES LEFT THIS RUN':'NO BANISHES - BUY THEM WITH GOLD ON THE SHIP PAGE',cx,r.y+6,'#55708f',true);
+    txt(BANISH_MAX>0?'NO BANISHES LEFT THIS RUN':'NO BANISHES - BUY THEM WITH GOLD ON THE UPGRADES PAGE',cx,r.y+6,'#55708f',true);
     if(shardDead)txt('ITEM IS ALREADY AT MAX EFFECTIVENESS',cx,r.y+r.h+6,'#ff4a4a',true);
   }
   ctx.globalAlpha=1;
@@ -8813,12 +8944,12 @@ function lbLocalRows(){
   var b=lbBest();
   if(!b)return [];
   return [{h:acct?acct.h:'',name:playerName||'YOU',kills:b.kills,time:b.time,
-           ship:b.ship||SHIP_THEMES[shipTheme].k}];
+           ship:b.ship||shipKeyNow()}];
 }
 function lbRememberLocal(kills,time){
   var cur=lbBest();
   if(runBeats(kills,time,cur)){
-    cur={kills:kills,time:time,ship:SHIP_THEMES[shipTheme].k,era:BOARD_ERA,gen:LB_GEN};
+    cur={kills:kills,time:time,ship:shipKeyNow(),era:BOARD_ERA,gen:LB_GEN};
     var m=lbBests();m[lbWho()]=cur;
     try{localStorage.setItem('vv_best',JSON.stringify(m));}catch(e){}
   }
@@ -8936,15 +9067,15 @@ function lbSubmit(kills,time){
   /* Show it straight away, but show the BEST run this device knows about,
      not necessarily the one just finished: a worse run must not repaint the
      record that is still standing. */
-  var b=lbBest()||{kills:kills,time:time,ship:SHIP_THEMES[shipTheme].k};
+  var b=lbBest()||{kills:kills,time:time,ship:shipKeyNow()};
   myRow={h:acct.h,name:acct.name,kills:b.kills,time:b.time,
-         ship:b.ship||SHIP_THEMES[shipTheme].k,at:Date.now()};
+         ship:b.ship||shipKeyNow(),at:Date.now()};
   LB.rows=lbMergeMine(LB.rows?LB.rows.slice():[]);
   lbRefreshSoon();
   try{
     fetch(lbApi(),{method:'POST',headers:{'Content-Type':'application/json'},
       body:JSON.stringify({op:'run',token:acct.token,kills:kills,time:time,
-                           ship:SHIP_THEMES[shipTheme].k,v:BOARD_ERA})})
+                           ship:shipKeyNow(),v:BOARD_ERA})})
       .then(function(r){return r.json();})
       .then(function(d){if(d&&d.error==='signed out')acctLost();if(!lbApply(d))lbFallback();})
       .catch(function(){lbFallback();});
@@ -8977,7 +9108,7 @@ function lbReconcile(){
   try{
     fetch(lbApi(),{method:'POST',headers:{'Content-Type':'application/json'},
       body:JSON.stringify({op:'run',token:acct.token,kills:b.kills,time:b.time,
-                           ship:b.ship||SHIP_THEMES[shipTheme].k,
+                           ship:b.ship||shipKeyNow(),
                            v:BOARD_ERA})})
       .then(function(r){return r.json();})
       .then(function(d){lbApply(d);})
@@ -9001,9 +9132,9 @@ function shipTheme4(k){
    ship they flew. 15x15, which drops into a 20px board row. */
 var SHIPMARK_W=15;
 function drawShipMark(x,y,k){
-  var th=shipTheme4(k),r,c,ch,col;
-  for(r=0;r<SHIP.length;r++)for(c=0;c<SHIP[r].length;c++){
-    ch=SHIP[r].charAt(c);
+  var kp=shipKeyParts(k),th=shipTheme4(kp.hull),rows=SHIP_TYPES[kp.type].rows,r,c,ch,col;   /* V3.49 */
+  for(r=0;r<rows.length;r++)for(c=0;c<rows[r].length;c++){
+    ch=rows[r].charAt(c);
     if(ch==='.')continue;
     col=(ch==='A')?th.A:(ch==='B')?th.B:(ch==='C')?th.C:PAL[ch];
     if(!col)continue;
@@ -9309,7 +9440,7 @@ function menuPick(i){
        everything. testRun is what keeps it off the leaderboard: the board is
        for people. */
     /* reset() clears autoPlay - it is the one caller that wants it back */
-    testRun=true;reset();autoPlay=true;
+    testRun=true;reset();autoPlay=true;loadW=['mg'];      /* V3.49: the bot flies VANGUARD */
   }
 
   /* DEMO MODE used to sit here. The whole thing - the wave picker, the PICK
@@ -9852,9 +9983,9 @@ window.addEventListener('keydown',function(e){
     if(unlkTab<0){
       if(k==='escape'||k==='backspace'){sfx.back();state=MENU;return;}
       var nT=UNLK_TABS.length;
-      if(k>='1'&&k<=String(nT)){unlkOpen(+k-1);return;}
-      if(k==='arrowright'||k==='tab'){sfx.pick();unlkFoc=(unlkFoc+1)%nT;return;}
-      if(k==='arrowleft'){sfx.pick();unlkFoc=unlkFoc<0?nT-1:(unlkFoc+nT-1)%nT;return;}
+      if(k>='1'&&k<=String(nT)){unlkOpen(UNLK_ORDER[+k-1]);return;}            /* V3.49: in the order shown */
+      if(k==='arrowright'||k==='tab'){sfx.pick();unlkFoc=unlkStep(unlkFoc,1);return;}
+      if(k==='arrowleft'){sfx.pick();unlkFoc=unlkStep(unlkFoc,-1);return;}
       if((k==='enter'||k===' ')&&unlkFoc>=0){unlkOpen(unlkFoc);return;}
       return;
     }
@@ -9869,9 +10000,9 @@ window.addEventListener('keydown',function(e){
       if(k==='pageup'){unlkVel=0;unlkScrollTo(unlkScroll-uvh+30);return;}
       if(k==='home'){unlkVel=0;unlkScrollTo(0);return;}
       if(k==='end'){unlkVel=0;unlkScrollTo(unlkMaxScroll());return;}}
-    if(k>='1'&&k<=String(nU)){if(unlkTab!==+k-1){sfx.pick();unlkTab=+k-1;unlkSel=-1;}return;}
-    if(k==='arrowright'||k==='tab'){sfx.pick();unlkTab=(unlkTab+1)%nU;unlkSel=-1;}
-    if(k==='arrowleft'){sfx.pick();unlkTab=(unlkTab+nU-1)%nU;unlkSel=-1;}
+    if(k>='1'&&k<=String(nU)){var kt=UNLK_ORDER[+k-1];if(unlkTab!==kt){sfx.pick();unlkTab=kt;unlkSel=-1;}return;}
+    if(k==='arrowright'||k==='tab'){sfx.pick();unlkTab=unlkStep(unlkTab,1);unlkSel=-1;}
+    if(k==='arrowleft'){sfx.pick();unlkTab=unlkStep(unlkTab,-1);unlkSel=-1;}
     return;
   }
   if(state===OPP){
@@ -10337,6 +10468,11 @@ function down(e){
     }
     for(i=0;i<UNLK_TABS.length;i++)if(inRect(unlkTab3Rect(i),mx,my)){if(unlkTab!==i){sfx.pick();unlkSel=-1;}unlkTab=i;return;}
     if(inRect(unlkBackHit(),mx,my)){pressed(unlkBackRect());sfx.back();unlkSel=-1;unlkFoc=-1;unlkTab=-1;return;}
+    if(unlkTab===4){                            /* V3.49: a ship - fly it, or buy it */
+      var shc=unlkShipCards();
+      for(i=0;i<shc.length;i++)if(inRect(shc[i].r,mx,my)){shipCardTap(shc[i].i,shc[i].r);return;}
+      return;
+    }
     if(unlkTab===3){                            /* V3.30: a row, or its BUY */
       for(i=0;i<SHIP_UP.length;i++)if(inRect(shipRowRect(i),mx,my)){pressed(shipBuyRect(i));shipTryBuy(i);return;}
       return;
@@ -13135,19 +13271,55 @@ var PART_OVER ={shotgun:[[19,1,4,10,ST_D],[20,1,2,10,ST_M],[19,0,4,1,ST_K],[20,0
         if(k<n-1&&dx&&dy)o.push([x+dx*(k+1),y+dy*k,1,1,ST_M]);
       }}
     return o;})()};
+/* V3.49: where the fittings go on each ship. VANGUARD keeps the hand-placed
+   tables above. The others are worked out from their outline the same way
+   those were placed: the missile rails at columns 3 and 11 with their noses
+   four rows ahead of the wing's leading edge there, the shotgun barrel
+   standing three rows proud of the nose, and the frame's spikes off the
+   left edge of rows 2, 4, 6, 8, 10, 11 and 12 (mirrored) - up and out where
+   the edge widens going back, straight out where it holds, down and out
+   where it narrows. Worked through on VANGUARD's outline, these rules give
+   exactly the tables above. */
+var PART_BY={};
+function shipParts(t){
+  if(!t)return {under:PART_UNDER,over:PART_OVER};
+  return PART_BY[t]||(PART_BY[t]=shipPartsOf(SHIP_TYPES[t].rows));
+}
+function shipPartsOf(rows){
+  var P=HULL_PAD*2,
+      lead=function(c){for(var r=0;r<rows.length-1;r++)if(rows[r].charAt(c)!=='.')return r;return 99;},
+      left=function(r){if(r<0||r>=rows.length-1)return 99;for(var c=0;c<rows[r].length;c++)if(rows[r].charAt(c)!=='.')return c;return 99;};
+  var under={missile:[]},over={},i,k;
+  [3,11].forEach(function(c){var top=Math.max(-HULL_PAD,lead(c)-4),x=c*2+P,y=top*2+P;
+    under.missile.push([x,y,2,1,MS_D],[x,y+1,2,1,MS_R],[x,y+2,2,6,ST_M],[x,y+8,2,4,ST_D]);});
+  var dy=lead(7)*2;
+  over.shotgun=PART_OVER.shotgun.map(function(q){return [q[0],q[1]+dy,q[2],q[3],q[4]];});
+  var sp=[];
+  [2,4,6,8,10,11,12].forEach(function(r){var L=left(r);if(L>=99)return;
+    var nx=left(r+1),dyr=nx<L?-1:(nx>L?1:0);
+    if(nx>=99)dyr=1;
+    sp.push([L*2+P,r*2+P,-1,dyr]);});
+  over.frame=[];
+  for(var mir=0;mir<2;mir++)for(i=0;i<sp.length;i++){
+    var x=mir?41-sp[i][0]:sp[i][0],dx=mir?-sp[i][2]:sp[i][2],y=sp[i][1],dd=sp[i][3];
+    for(k=0;k<4;k++){
+      over.frame.push([x+dx*k,y+dd*k,1,1,k===3?'#d6dde8':ST_M]);
+      if(k<3&&dx&&dd)over.frame.push([x+dx*(k+1),y+dd*k,1,1,ST_M]);}}
+  return {under:under,over:over};
+}
 var HULL=null,hullKey='';
 function hullSource(){
   var aw=SHIP[0].length+HULL_PAD*2,ah=SHIP.length+HULL_PAD*2,
       c=document.createElement('canvas'),g,i,k,r,L;
   c.width=aw*2;c.height=ah*2;g=c.getContext('2d');
   g.imageSmoothingEnabled=false;
-  var fitted=loadW.concat(loadM);
+  var fitted=loadW.concat(loadM),SP=shipParts(aiLook?0:shipType);   /* V3.49: this ship's fittings */
   if(upFrame>0&&fitted.indexOf('frame')<0)fitted.push('frame');   /* salvaged */
   function paint(tab){
     for(i=0;i<fitted.length;i++){L=tab[fitted[i]];if(!L)continue;
       for(k=0;k<L.length;k++){r=L[k];g.fillStyle=r[4];g.fillRect(r[0],r[1],r[2],r[3]);}}
   }
-  paint(PART_UNDER);
+  paint(SP.under);
   g.drawImage(SHIP_1X,0,0,SHIP_1X.width,SHIP_1X.height,
               HULL_PAD*2,HULL_PAD*2,SHIP_1X.width*2,SHIP_1X.height*2);
   /* BOOSTER SURGE: the engine housing - the dark band at the back the flame
@@ -13155,12 +13327,16 @@ function hullSource(){
      the nozzle glow keep their own colours. */
   var hot=hullHot();
   if(hot){
+    /* V3.49: the dark pixels of the last two rows above the engine, within
+       four columns of it, on any ship - on VANGUARD exactly the seven and
+       four it always lit */
     var row=hot===1?HOT_A:HOT_B,hc;
-    for(hc=0;hc<7;hc++){g.fillStyle=row[hc];g.fillRect(HULL_PAD*2+(4+hc)*2,HULL_PAD*2+13*2,2,2);}
+    for(hc=3;hc<=11;hc++)if(SHIP[13].charAt(hc)==='C'){      /* round the engine, not the wingtips */
+      g.fillStyle=row[Math.max(0,Math.min(6,hc-4))];g.fillRect(HULL_PAD*2+hc*2,HULL_PAD*2+13*2,2,2);}
     g.fillStyle=hot===1?'#7a120a':'#9a180c';
-    for(hc=0;hc<HOT_SIDE.length;hc++)g.fillRect(HULL_PAD*2+HOT_SIDE[hc]*2,HULL_PAD*2+12*2,2,2);
+    for(hc=3;hc<=11;hc++)if(SHIP[12].charAt(hc)==='C')g.fillRect(HULL_PAD*2+hc*2,HULL_PAD*2+12*2,2,2);
   }
-  paint(PART_OVER);
+  paint(SP.over);
   return c;
 }
 var HOT_A=['#a8140a','#e02a12','#ff5a1f','#ff8a3a','#ff5a1f','#e02a12','#a8140a'],
@@ -13172,7 +13348,7 @@ var HOT_A=['#a8140a','#e02a12','#ff5a1f','#ff8a3a','#ff5a1f','#e02a12','#a8140a'
 function hullWants(){
   var f=loadW.concat(loadM).concat(upFrame>0&&loadM.indexOf('frame')<0?['frame']:[])
     .filter(function(id){return PART_UNDER[id]||PART_OVER[id];});
-  return f.join(',')+'|'+(aiLook?'AI':shipTheme)+'|'+(aiLook?'AI':flameTheme)+'|'+hullHot();
+  return f.join(',')+'|'+(aiLook?'AI':shipTheme)+'|'+(aiLook?'AI':flameTheme)+'|'+hullHot()+'|'+(aiLook?0:shipType);
 }
 /* Built hulls are kept, so the BOOSTER SURGE flicker - two pictures, swapped
    six times a second - does not rebuild one each time. Each keeps the
@@ -14856,27 +15032,35 @@ function unlkCell(i,cols,top,h,gapY){
   return {x:20+(i%cols)*(cw+12),y:top+Math.floor(i/cols)*(h+gapY),w:cw,h:h};
 }
 var unlkSel=-1;
-var UNLK_TABS=['WEAPONS','MODIFICATIONS','ITEMS','SHIP'],UNLK_ITEMS_ROW=10;
+var UNLK_TABS=['WEAPONS','MODIFICATIONS','ITEMS','UPGRADES','SHIPS'],UNLK_ITEMS_ROW=10;   /* V3.49: SHIP is UPGRADES now, and SHIPS joined */
+/* V3.49: the order they are SHOWN in - SHIPS first. A section keeps its
+   number (unlkTab 3 is still UPGRADES everywhere); only where it sits, and
+   which way the keys step through them, follow this. */
+var UNLK_ORDER=[4,0,1,2,3];
+function unlkPos(i){var p=UNLK_ORDER.indexOf(i);return p<0?i:p;}
+function unlkStep(i,d){var n=UNLK_ORDER.length,p=i<0?(d>0?-1:n):unlkPos(i);return UNLK_ORDER[((p+d)%n+n)%n];}
 /* V3.10: UNLOCKS opens on a choice of the three - unlkTab -1 - and a section
    opens from there. Inside one the tabs along the top still swap straight to
    another; BACK goes to the choice, and BACK there to the menu. unlkFoc is
    the card the arrow keys are on, -1 until one is pressed. */
-var unlkFoc=-1,UNLK_COL=['#ff7a59','#4fe3ff','#c86bff','#ffd34d'],
+var unlkFoc=-1,UNLK_COL=['#ff7a59','#4fe3ff','#c86bff','#ffd34d','#5ce07a'],
     UNLK_DESC=['THE GUNS YOU CAN FIT, AND THE UPGRADES THEY ALL SHARE',
-               'SHIP-WIDE UPGRADES FROM THE LEVEL-UP CARDS, AND WHAT EACH RARITY ADDS',
+               'SHIP-WIDE UPGRADES FROM THE LEVEL-UP CARDS',
                'POWERS FROM ITEM SHARDS, SORTED BY RARITY',
-               'SLOTS, REFRESHES, SKIPS AND BANISHES, BOUGHT WITH THE GOLD YOUR RUNS EARN'];
+               'SLOTS, SKIPS, REFRESHES AND BANISHES FOR GOLD',
+               'EACH STARTS WITH ITS OWN GUN. OWN THE GUN, THEN BUY THE SHIP'];
 /* V3.30: four now - SHIP joined - so a little narrower */
 function unlkCardRect(i){
   var n=UNLK_TABS.length,top=64,bot=H-38,gap=12,w=Math.min(200,Math.floor((W-40-(n-1)*gap)/n)),
       h=Math.min(196,bot-top-8),x0=Math.round((W-(n*w+(n-1)*gap))/2);
-  return {x:x0+i*(w+gap),y:top+Math.floor((bot-top-h)/2),w:w,h:h};
+  return {x:x0+unlkPos(i)*(w+gap),y:top+Math.floor((bot-top-h)/2),w:w,h:h};
 }
 function unlkOpen(i){sfx.open();unlkTab=i;unlkSel=-1;unlkFoc=-1;}
 function unlkCount(i){
   if(i===0)return ulOpenOf('w');
   if(i===1)return ulOpenOf('m');
   if(i===3)return fmtN(walBal())+' GOLD';
+  if(i===4){var so=0;for(var q=0;q<SHIP_TYPES.length;q++)if(shipOwned(q))so++;return so+' OF '+SHIP_TYPES.length+' OWNED';}
   return ulOpenOf('i');
 }
 function drawUnlkChooser(){
@@ -14884,6 +15068,7 @@ function drawUnlkChooser(){
   txt('CHOOSE A SECTION',W/2,44,'#55708f',true);
   var n4=UNLK_TABS.length,kL=2,sp;
   for(i=0;i<n4;i++)if(txtBigW(UNLK_TABS[i],2)>unlkCardRect(i).w-14)kL=1.5;
+  for(i=0;i<n4;i++)if(txtBigW(UNLK_TABS[i],kL)>unlkCardRect(i).w-10)kL=1;      /* V3.49: five cards */
   for(i=0;i<n4;i++){
     r=kfR(unlkCardRect(i));c=UNLK_COL[i];sp=Math.min(56,Math.floor((r.w-12)/3));
     on=false;                         /* V3.29: lit = grown, nothing else */
@@ -14900,6 +15085,10 @@ function drawUnlkChooser(){
     }else if(i===2){
       its=[0,2,3].map(function(rr){return ITEMS.filter(function(it){return it.r===rr;})[0];});
       its.forEach(function(it,j){if(it)drawItemIcon(it,cx+(j-1)*Math.min(46,sp)-18,y-18,3);});
+    }else if(i===4){
+      /* V3.49: three of the ships, in your colours */
+      [2,4,1].forEach(function(t,j){var sc=shipCardSpr(t,2);
+        ctx.drawImage(sc,Math.round(cx+(j-1)*Math.min(40,sp)-sc.width/2),Math.round(y-sc.height/2));});
     }else{
       /* your own ship, in what it is wearing, and a coin */
       var sk=3,sw=SHIP_1X.width*sk,sh2=SHIP_1X.height*sk;
@@ -14909,13 +15098,18 @@ function drawUnlkChooser(){
     txtBig(UNLK_TABS[i],cx,r.y+82,c,kL);
     txt(unlkCount(i),cx,r.y+104,'#7fb4e8',true);
     ls=wrapPlain(UNLK_DESC[i],Math.min(r.w-24,170));   /* the same lines at any width */
-    for(k=0;k<ls.length;k++)txt(ls[k],cx,r.y+124+k*10,'#9fb4cf',true);
+    for(k=0;k<ls.length&&r.y+124+k*10<=r.y+r.h-30;k++)txt(ls[k],cx,r.y+124+k*10,'#9fb4cf',true);
     txt(how+' TO OPEN',cx,r.y+r.h-18,on?'#ffffff':'#55708f',true);
     if(i<3)drawBadge(r.x+r.w-10,r.y-5,newCount(UNLK_KIND[i]));   /* V3.35 */
   }
 }
-function unlkTab3Rect(i){var n=UNLK_TABS.length,tw=Math.min(W-192,600),w=Math.floor((tw-8*(n-1))/n);   /* V3.42: clear of BACK */
-  return {x:Math.round(W/2-(n*w+8*(n-1))/2)+i*(w+8),y:40,w:w,h:20};}
+function unlkTab3Rect(i){var n=UNLK_TABS.length,tw=Math.min(W-192,600);   /* V3.42: clear of BACK */
+  /* V3.49: five now, so each is as wide as its name plus an even share of
+     what is left - MODIFICATIONS gets room, ITEMS does not hog it */
+  var lw=UNLK_TABS.map(function(t){return txtW(t);}),sum=lw.reduce(function(a,b){return a+b;},0),
+      pad=Math.floor((tw-8*(n-1)-sum)/n),tot=sum+pad*n+8*(n-1),x=Math.round(W/2-tot/2),k,p=unlkPos(i);
+  for(k=0;k<p;k++)x+=lw[UNLK_ORDER[k]]+pad+8;
+  return {x:x,y:40,w:lw[i]+pad,h:20};}
 /* V3.47: the surge part is salvage only - never a mod you fit - so it is
    not on the mods page, needs no unlock and is in salvage from the start */
 function unlkMods(){return UPGRADES.filter(function(u){return !u.off&&u.kind!=='once'&&!u.salvOnly;});}
@@ -15187,6 +15381,54 @@ function drawUnlkItems(T,hi){
     ctx.fillStyle='#1a2236';ctx.fillRect(br.x,br.y,br.w,br.h);
     ctx.fillStyle=unlkDrag&&unlkDrag.bar?'#9fb4cf':'#55708f';ctx.fillRect(br.x,ty,br.w,th);}
 }
+/* V3.49: the SHIPS page - a card each, four over three. Tap one you own to
+   fly it; one whose gun you own, to buy it. */
+var SHIPCARD={};
+function shipCardSpr(i,k){
+  var key=i+'/'+shipTheme+'/'+flameTheme+'/'+k;
+  if(!SHIPCARD[key])SHIPCARD[key]=scaleK(mk(SHIP_TYPES[i].rows,shipOver(shipTheme)),k);
+  return SHIPCARD[key];
+}
+function unlkShipCards(){
+  var n=SHIP_TYPES.length,cols=4,top=80,bot=H-10,gap=10,
+      cw=Math.min(150,Math.floor((W-40-gap*(cols-1))/cols)),ch=Math.floor((bot-top-gap)/2),out=[],i,row,inRow,x0;
+  for(i=0;i<n;i++){row=i<cols?0:1;inRow=row?n-cols:Math.min(cols,n);
+    x0=Math.round((W-(inRow*cw+(inRow-1)*gap))/2);
+    out.push({i:i,r:{x:x0+(row?i-cols:i)*(cw+gap),y:top+row*(ch+gap),w:cw,h:ch}});}
+  return out;
+}
+function shipCardTap(i,r){
+  if(shipOwned(i)){if(r)pressed(r);sfx.pick();if(shipType!==i)setShipType(i);return;}
+  if(shipForSale(i)){askBuyShip(i);return;}
+  sfx.back();
+}
+function drawShipsPage(){
+  txt('EVERY SHIP STARTS ITS RUNS WITH ITS OWN GUN. UNLOCK AND BUY THE GUN, THEN THE SHIP.',W/2,68,'#55708f',true);
+  var C=unlkShipCards(),i,q,r,t,own,sale,fly,col,sc,cx,gw,how=hasMouse()?'CLICK':'TAP',l1,l2;
+  for(i=0;i<C.length;i++){
+    q=C[i];r=kfR(q.r);t=SHIP_TYPES[q.i];own=shipOwned(q.i);sale=!own&&shipForSale(q.i);fly=q.i===shipType;
+    col=fly?'#ffe066':(own?'#5ce07a':(sale?C_GOLD:'#3a4a68'));
+    panel(r,col,fly?'#16233c':'rgba(10,15,28,0.85)');
+    ctx.fillStyle=col;ctx.fillRect(r.x,r.y,r.w,3);
+    cx=r.x+Math.round(r.w/2);
+    ctx.fillStyle='#070a12';ctx.fillRect(cx-32,r.y+9,64,54);
+    sc=shipCardSpr(q.i,3);
+    if(!own&&!sale)ctx.globalAlpha=0.3;
+    ctx.drawImage(sc,cx-Math.round(sc.width/2),r.y+13);
+    ctx.globalAlpha=1;
+    if(!own&&!sale)drawIcon(IC_LOCK,cx+22,r.y+11,'#ff9a9a');
+    txt(t.name,cx,r.y+69,own||sale?'#ffffff':'#9fb4cf',true);
+    gw='GUN: '+WEAPONS[t.w].name;
+    txt(gw,cx,r.y+81,own||sale?WEAPONS[t.w].col:'#55708f',true);
+    if(fly)txt('FLYING',cx,r.y+r.h-18,'#ffe066',true);
+    else if(own)txt('OWNED - '+how+' TO FLY',cx,r.y+r.h-18,'#5ce07a',true);
+    else if(sale){var ps=fmtN(SHIP_PRICE),pw=txtW(ps)+10;
+      txt(how+' TO BUY',cx,r.y+r.h-28,C_GOLD,true);
+      drawCoin(cx-Math.round(pw/2),r.y+r.h-16,1);txt(ps,cx-Math.round(pw/2)+10,r.y+r.h-16,C_COIN);}
+    else{l1=wLocked(t.w)?'UNLOCK AND BUY THE':'BUY THE';l2=WEAPONS[t.w].name+' FIRST';
+      txt(l1,cx,r.y+r.h-28,'#ff9a9a',true);txt(l2,cx,r.y+r.h-18,'#ff9a9a',true);}
+  }
+}
 function drawUnlocks(){
   ctx.fillStyle='rgba(5,4,12,0.92)';ctx.fillRect(0,0,W,H);
   txtBig('UNLOCKS',W/2,14,'#5cff5c',2);
@@ -15203,10 +15445,12 @@ function drawUnlocks(){
     if(i<3)drawBadge(r.x+r.w-9,r.y-6,newCount(UNLK_KIND[i]));      /* V3.35 */
   }
   var how=hasMouse()?'POINT AT ONE FOR WHAT IT DOES.':'TAP ONE FOR WHAT IT DOES.';
-  if(unlkTab===3){
+  if(unlkTab===4){
+    drawShipsPage();                                           /* V3.49 */
+  }else if(unlkTab===3){
     drawShipPage();
   }else if(unlkTab===0){
-    txt('START WITH THE MACHINE GUN. FIT UP TO '+shipLv('ws')+' AT ONCE FROM THE CARDS - MORE SLOTS ON THE SHIP PAGE.',
+    txt('START WITH YOUR SHIP\'S GUN. FIT UP TO '+shipLv('ws')+' AT ONCE FROM THE CARDS - MORE SLOTS ON THE UPGRADES PAGE.',
         W/2,68,'#55708f',true);
     /* The guns two to a row, the odd one centred, in the same room whatever
        the count, so the upgrade table and BACK stay where they were: three
@@ -15229,11 +15473,11 @@ function drawUnlocks(){
       if(wl)drawIcon(IC_LOCK,r.x+72,r.y+wpad+2,'#ff9a9a');
       txt(WEAPONS[id].name,r.x+92,r.y+wy0,wl?'#9fb4cf':'#ffffff');
       /* V3.33: fitted from the start, open from the start, earned, or not yet */
-      var tag=id==='mg'?'STARTING WEAPON':(wl?'LOCKED':(START_WPN[id]?'STARTER PACK':(wsale?'TAP TO BUY':'OWNED')));
+      var tag=id===shipStartW()?'STARTING WEAPON':(wl?'LOCKED':(START_WPN[id]?'STARTER PACK':(wsale?'TAP TO BUY':'OWNED')));   /* V3.49: your ship's gun */
       if(wsale){var wgs=fmtN(W_PRICE),wgx=r.x+r.w-8-txtW(wgs);           /* V3.47: its price */
         drawCoin(wgx-10,r.y+wy0,1);txt(wgs,wgx,r.y+wy0,C_COIN);
         txt(tag,wgx-16-txtW(tag),r.y+wy0,C_GOLD);}
-      else txt(tag,r.x+r.w-8-txtW(tag),r.y+wy0,id==='mg'?C_GOLD:(wl?'#ff9a9a':'#5ce07a'));
+      else txt(tag,r.x+r.w-8-txtW(tag),r.y+wy0,id===shipStartW()?C_GOLD:(wl?'#ff9a9a':'#5ce07a'));
       if(!tight){ctx.fillStyle=c;ctx.fillRect(r.x+92,r.y+wbar,14,2);}   /* no room under the name for it on four rows */
       if(isNew('w',id))drawNewTag(r.x+6,r.y-6);                     /* V3.35 */
       if(wl){
@@ -15436,6 +15680,15 @@ function wBuyKey(id){return 'bw:'+id.toUpperCase();}
 function itemBought(it){return devMode||(!it.summon&&ulStarter('i',it.id))||!!WAL.buys[itemBuyKey(it)];}
 function wBought(id){return devMode||!!START_WPN[id]||!!WAL.buys[wBuyKey(id)];}
 function itemForSale(it){return !itemLocked(it)&&!itemBought(it);}
+/* V3.49: ships - VANGUARD free; the rest once their gun is unlocked AND
+   bought, then for SHIP_PRICE */
+function shipBuyKey(i){return 'bs:'+SHIP_TYPES[i].id.toUpperCase();}
+function shipOwned(i){return i===0||devMode||!!WAL.buys[shipBuyKey(i)];}
+function shipGunReady(i){var w=SHIP_TYPES[i].w;return !wLocked(w)&&wBought(w);}
+function shipForSale(i){return !shipOwned(i)&&shipGunReady(i);}
+function shipStartW(){return shipOwned(shipType)?SHIP_TYPES[shipType].w:'mg';}
+function askBuyShip(i){var t=SHIP_TYPES[i];
+  askBuy(shipBuyKey(i),'BUY THE '+t.name+'?','STARTS EVERY RUN WITH THE '+WEAPONS[t.w].name,function(){setShipType(i);});}
 function wForSale(id){return !wLocked(id)&&!wBought(id);}
 function askBuyItem(it){askBuy(itemBuyKey(it),'BUY '+it.name+'?',RARITY[it.r].k+' ITEM - ADDS IT TO YOUR RUNS',function(){
   /* bought, it moves up among what you own - keep its info open on it, not on whatever slid into its old place */
@@ -15667,7 +15920,7 @@ var C_COIN='#ffd34d',C_COIN_DK='#a8740f',C_COIN_HI='#fff6c8';
 var GC_STEP=10;
 var SHIP_UP=[
   {id:'ws',name:'WEAPON SLOTS',base:2,price:[1500,15000],col:'#ff7a59',
-   line:'GUNS FITTED AT ONCE. THE MACHINE GUN ALWAYS TAKES THE FIRST.'},
+   line:'GUNS FITTED AT ONCE. YOUR SHIP\'S OWN GUN ALWAYS TAKES THE FIRST.'},
   {id:'ms',name:'MOD SLOTS',base:2,price:[2500,20000],col:'#4fe3ff',
    line:'MODS FITTED AT ONCE. SALVAGE-ONLY PARTS NEVER TAKE ONE.'},
   {id:'rf',name:'REFRESHES',base:1,price:[500,5000],col:'#5ce07a',
@@ -15695,6 +15948,7 @@ function buyPrice(k){
   if(k.indexOf('h:')===0)return HULL_PRICE[k.slice(2)]||0;
   if(k.indexOf('bi:')===0){var bit=itemById(k.slice(3).toLowerCase());return bit?ITEM_PRICE[bit.r]:0;}   /* V3.47 */
   if(k.indexOf('bw:')===0)return WEAPONS[k.slice(3).toLowerCase()]?W_PRICE:0;
+  if(k.indexOf('bs:')===0)return shipTypeIdx(k.slice(3).toLowerCase())>0?SHIP_PRICE:0;          /* V3.49 */
   if(k.indexOf('f:')===0)return FLAME_PRICE[k.slice(2)]||0;
   return 0;
 }
@@ -15747,6 +16001,7 @@ function flameOwned(i){
 }
 /* off anything this purse does not own, back to the free ones */
 function cosmeticCheck(){
+  if(!shipOwned(shipType))setShipType(0);                  /* V3.49 */
   if(!hullOwned(shipTheme))setShipTheme(0);
   if(!flameOwned(flameTheme))setFlameTheme(0);
 }
@@ -16263,6 +16518,7 @@ function devCheck(pw){
 }
 function setDev(on){
   devMode=!!on;
+  if(!devMode&&typeof WAL!=='undefined'&&!shipOwned(shipType))setShipType(0);   /* V3.49: off a ship it only lent you */
   try{if(devMode)localStorage.setItem('vr_dev','1');else localStorage.removeItem('vr_dev');}catch(e){}
 }
 /* top left of the home screen, the mirror of the full screen button */
@@ -16481,7 +16737,7 @@ function tutSteps(){var pc=hasMouse(),fs=fsApi();return [
     'surge',{pref:['right','below','above'],w:220}],
   ['FRAGMENTS AND ITEMS',['EVERY ALIEN YOU KILL EARNS FRAGMENTS, COUNTED HERE. FILL IT AND YOU GET A SHARD. BOSSES GIVE NONE - THEY DROP A CHEST.',
     'EVERY SHARD OPENS INTO AN ITEM: A BONUS THAT LASTS THE REST OF THE RUN. THE RARER THE ITEM, THE STRONGER IT IS.',
-    'IF ONE IS NO USE TO YOU, BANISH IT WHEN IT COMES UP AND IT WILL NOT COME UP AGAIN. BANISHES ARE BOUGHT WITH GOLD ON THE SHIP PAGE UNDER UNLOCKS.'],
+    'IF ONE IS NO USE TO YOU, BANISH IT WHEN IT COMES UP AND IT WILL NOT COME UP AGAIN. BANISHES ARE BOUGHT WITH GOLD ON THE UPGRADES PAGE UNDER UNLOCKS.'],
     'frag',{pref:['left','below'],w:230}],
   ['WRECKS',['WRECKS LIE ALL OVER THE MAP. FLY INTO THE RING AROUND ONE AND STAY INSIDE IT TO SALVAGE IT.',
     'WHEN THE RING FILLS YOU PICK ONE OF 3 PARTS, EACH A BOOST TO ONE OF YOUR STATS.'],
@@ -16504,7 +16760,7 @@ function tutSteps(){var pc=hasMouse(),fs=fsApi();return [
     'lucard3',{pref:['right','left'],w:230,scene:'levelup'}],
   ['SKIP AND REFRESH',[[['SKIP',TUT_BTNC],[(pc?'(X) ':'')+'TAKES NOTHING.',null]],
     [['REFRESH',C_LUCK],[(pc?'(R) ':'')+'DEALS '+CARDS+' NEW CARDS.',null]],
-    'YOU START WITH ONE OF EACH A RUN. MORE ARE BOUGHT WITH GOLD ON THE SHIP PAGE UNDER UNLOCKS.'],
+    'YOU START WITH ONE OF EACH A RUN. MORE ARE BOUGHT WITH GOLD ON THE UPGRADES PAGE UNDER UNLOCKS.'],
     'lubtns',{pref:['right','left','above'],w:220,scene:'levelup',anchor:'all'}],
   ['YOUR STATS',['DOWN THE LEFT ARE YOUR SHIP\'S STATS. THEY SHOW WHEN YOU LEVEL UP, PAUSE OR OPEN THE MAP.',
     [['HULL INTEGRITY',C_HULL],['AND',null],['FORCE FIELD',SH_COL],['- HOW MUCH YOU CAN TAKE.',null]],
@@ -16519,7 +16775,7 @@ function tutSteps(){var pc=hasMouse(),fs=fsApi();return [
     [['SURGE DROP CHANCE',C_SURGE],['- HOW MANY TIMES MORE OFTEN SURGES DROP THAN AT THE START.',null]],
     [['SIZE',C_SIZE],['AND',null],['DURATION',C_DUR],['- HOW BIG AND HOW LONG-LASTING YOUR BLASTS, GAS, BEAMS AND THE LIKE ARE.',null]]],
     'stats',{pref:['right'],w:350}],
-  ['YOUR WEAPONS',['YOU START WITH 2 SLOTS: THE MACHINE GUN AND ONE MORE FROM THE CARDS. A PADLOCK IS A SLOT YOU CAN BUY WITH GOLD.',
+  ['YOUR WEAPONS',['YOU START WITH 2 SLOTS: YOUR SHIP\'S GUN AND ONE MORE FROM THE CARDS. A PADLOCK IS A SLOT YOU CAN BUY WITH GOLD.',
     'LV GOES UP EVERY TIME A WEAPON IS UPGRADED. '+(pc?'POINT AT ONE':'TAP ONE')+' TO SEE ITS OWN NUMBERS.'],
     'wtip',{pref:['left'],w:230,scene:'tip'}],
   ['MODS AND ITEMS',['MODS ARE BOOSTS FOR THE WHOLE SHIP. YOU START WITH 2 SLOTS; ONCE THEY ARE FULL, ONLY UPGRADES FOR THOSE COME UP.',
