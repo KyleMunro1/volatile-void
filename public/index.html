@@ -1658,7 +1658,7 @@ function bulletDmg(){return DMG*upDmg;}
 function pct(m){return Math.round((m-1)*100);}
 
 /* ================= waves ================= */
-var VERSION='V3.45';
+var VERSION='V3.47';
 var MAXWAVE=100;
 /* Difficulty is carried by HP, speed, concurrency and spawn rate rather than
    by ever-longer waves, so a late wave is savage but still finishes. */
@@ -1848,9 +1848,9 @@ var UPGRADES=[
      other, so it is dealt and it can be salvaged; a part is +15%, the same
      as BIGGER IS BETTER. */
   {id:'size',  name:'SIZE',          kind:'mult',vals:[8,15,25,40],  w:7},
-  /* Longer clouds, beams, black holes and surges. Salvage only, like the
-     surge parts - never dealt, never takes a mod slot. */
-  {id:'dur',   name:'DURATION',      kind:'mult',vals:[8,15,25,40],  w:7,salvOnly:true}
+  /* Longer clouds, beams, black holes and surges. V3.47: a mod like any
+     other again - dealt at a level-up, takes a mod slot, and still salvaged. */
+  {id:'dur',   name:'DURATION',      kind:'mult',vals:[8,15,25,40],  w:7}
 ];
 var upCurse=0,upFrame=0,upPierce=0;
 /* SWIFTNESS: upSwift is the multiplier on the 5% base - 0 is none, 1.00 is
@@ -2326,6 +2326,40 @@ var KILL_SND={
     kgrains(6,0.005,0.15,0.09*v,'highpass',3000,6000,0.004,0.01,0.7);
     kgrains(4,0.02,0.18,0.10*v,'bandpass',300,800,0.02,0.04,2);}
 };
+/* V3.46: a boss dies on its element too - the same characters as its
+   troops, but bigger and longer, laid in where the splatter was under the
+   boom, the echoes and the stab. Levelled to that splatter the same way. */
+var BOSS_SND={
+  fire:function(v){      /* INFERNO: a roar of flame, dense crackle, a long hiss */
+    snoise(0,0.9,0.42*v,'lowpass',3200,110,1.4,0.004);
+    kgrains(18,0.01,0.70,0.20*v,'highpass',2500,7000,0.004,0.012,0.7);
+    snoise(0.15,0.8,0.10*v,'highpass',6500,3500,0.5,0.05);},
+  frost:function(v){     /* GLACIER: a crack, a great crunch and ice raining down */
+    snoise(0,0.03,0.50*v,'highpass',3200,1800,0.8,0.0005);
+    snoise(0.01,0.35,0.40*v,'bandpass',1200,250,2,0.003);
+    ktink(18,0.02,0.80,0.07*v,2200,7200,0.06,0.18);},
+  nature:function(v){    /* THORNHEART: wood splitting, a burst and a long rustle of leaves */
+    snoise(0,0.04,0.80*v,'bandpass',2200,1400,1.5,0.0004);
+    kgrains(12,0.01,0.22,0.60*v,'bandpass',700,2200,0.015,0.04,2);
+    stone(0,260,620,0.10,0.18*v,'sine',0.002);
+    kgrains(18,0.05,0.70,0.36*v,'bandpass',1800,4500,0.02,0.05,3);},
+  lightning:function(v){ /* TEMPEST: a huge discharge and the thunder rolling after it */
+    snoise(0,0.04,0.45*v,'highpass',3500,2000,0.7,0.0003);
+    stone(0,1300,45,0.45,0.14*v,'sawtooth',0.0005);
+    stone(0.01,3000,300,0.12,0.07*v,'square',0.0005);
+    kgrains(16,0.005,0.40,0.22*v,'highpass',3000,8000,0.004,0.012,0.7);
+    snoise(0.05,1.2,0.30*v,'lowpass',900,50,1,0.02);},
+  wind:function(v){      /* CYCLONE: a gale that rises, tears past and drops away, whistling */
+    snoise(0,0.45,0.34*v,'bandpass',400,2200,1.4,0.08);
+    snoise(0.35,0.6,0.26*v,'bandpass',2200,400,1.4,0.02);
+    stone(0.05,1500,600,0.8,0.05*v,'sine',0.05);
+    stone(0.10,900,1300,0.5,0.03*v,'sine',0.05);},
+  meteor:function(v){    /* STARFALL: a rock-splitting crack and an avalanche of rubble */
+    snoise(0,0.04,0.55*v,'bandpass',1800,800,1,0.0005);
+    snoise(0,0.9,0.34*v,'lowpass',1600,70,1,0.004);
+    kgrains(22,0.01,0.80,0.26*v,'bandpass',350,1400,0.02,0.06,2);}
+};
+var BOSS_V={fire:0.68,frost:1,nature:1.29,lightning:1,wind:0.91,meteor:1.29};
 /* each one's level against the splatter of its size: measured, see above */
 var KILL_V={scout:1.27,drone:1.23,brute:1.62,splitter:1.05,mite:1.51,knitter:1.78,carapace:3.2,diver:1.45,bulwark:1.95,phantom:1.82,gale:2.11,colossus:2.6,comet:1.50};
 var goreLog=[];
@@ -2698,8 +2732,9 @@ var sfx={
      to itself: that is when the BOSS REWARD banner and its own sound come
      in (BR_DELAY), so the chord is fading under them by then. All placed on
      the audio clock, so it renders offline exactly as it plays. */
-  killBoss:function(){var i,f,q;
-    gore(1.6);
+  killBoss:function(el){var i,f,q;
+    var bl=BOSS_SND[el];
+    if(bl){goreLog.push((ac()||{currentTime:0}).currentTime);bl(BOSS_V[el]||1);}else gore(1.6);   /* V3.46 */
     /* the hit */
     snoise(0,0.025,0.30,'highpass',5200,3000,0,0.0005);
     stone(0,130,28,1.15,0.55,'sine',0.002);
@@ -6290,7 +6325,18 @@ function itemUseless(it){
 var shardDead=false;      /* the item on the card arrived with nothing left to add */
 function itemBanished(it){return !!banished[it.id];}
 /* out of the pool: at its limit, or banished */
-function itemOut(it){return itemMaxed(it)||itemBanished(it)||itemLocked(it)||itemRunGot(it);}
+/* V3.47: an item you own can be turned OFF on the Unlocks page - its box
+   unticked - and is then left out of your runs. The starter pack is always
+   on. Kept on this device. */
+var ITEM_OFF={};
+try{ITEM_OFF=JSON.parse(localStorage.getItem('vv_itemoff')||'{}')||{};}catch(e){ITEM_OFF={};}
+function itemStarter(it){return !it.summon&&ulStarter('i',it.id);}
+function itemOff(it){return !itemStarter(it)&&!!ITEM_OFF[it.id];}
+function itemCanToggle(it){return !itemStarter(it)&&!itemLocked(it)&&itemBought(it);}
+function itemSetOff(it,off){
+  if(off)ITEM_OFF[it.id]=1;else delete ITEM_OFF[it.id];
+  try{localStorage.setItem('vv_itemoff',JSON.stringify(ITEM_OFF));}catch(e){}}
+function itemOut(it){return itemMaxed(it)||itemBanished(it)||itemLocked(it)||itemRunGot(it)||!itemBought(it)||itemOff(it);}
 /* V3.32: a SUMMON is locked until its boss has died to you once - a key
    in the gold purse, so it follows the account. Dev Mode sees them all. */
 function itemLocked(it){return !devMode&&(it.summon?!WAL.buys['fk:'+it.summon]:!ulHave('i',it.id));}
@@ -9268,7 +9314,7 @@ function menuPick(i){
      menu. Putting it back is this line and one entry in MENU_ITEMS. */
   else if(lab==='TUTORIAL'){tutStart();}
   else if(lab==='OPPOSITION INDEX'){state=OPP;oppTab=0;oppSel=-1;}
-  else if(lab==='UNLOCKS'){state=UNLK;unlkTab=-1;unlkSel=-1;unlkFoc=-1;}
+  else if(lab==='UNLOCKS'){state=UNLK;unlkTab=-1;unlkSel=-1;unlkFoc=-1;unlkScroll=0;unlkVel=0;}
   else{state=SETTINGS;setPage=0;setBack=MENU;}
 }
 
@@ -9812,6 +9858,13 @@ window.addEventListener('keydown',function(e){
       if(unlkSel>=0){sfx.back();unlkSel=-1;return;}
       sfx.back();unlkFoc=unlkTab;unlkTab=-1;return;}
     var nU=UNLK_TABS.length;
+    if(unlkTab===2){var uvh=unlkView().bot-unlkView().top;              /* V3.47 */
+      if(k==='arrowdown'){unlkVel=0;unlkScrollTo(unlkScroll+40);return;}
+      if(k==='arrowup'){unlkVel=0;unlkScrollTo(unlkScroll-40);return;}
+      if(k==='pagedown'){unlkVel=0;unlkScrollTo(unlkScroll+uvh-30);return;}
+      if(k==='pageup'){unlkVel=0;unlkScrollTo(unlkScroll-uvh+30);return;}
+      if(k==='home'){unlkVel=0;unlkScrollTo(0);return;}
+      if(k==='end'){unlkVel=0;unlkScrollTo(unlkMaxScroll());return;}}
     if(k>='1'&&k<=String(nU)){if(unlkTab!==+k-1){sfx.pick();unlkTab=+k-1;unlkSel=-1;}return;}
     if(k==='arrowright'||k==='tab'){sfx.pick();unlkTab=(unlkTab+1)%nU;unlkSel=-1;}
     if(k==='arrowleft'){sfx.pick();unlkTab=(unlkTab+nU-1)%nU;unlkSel=-1;}
@@ -10165,7 +10218,7 @@ function down(e){
   if(DESKTOP&&state===MENU&&!askName&&inRect(quitRect(),mx,my)){sfx.open();askConfirm('quit');return;}
   /* V3.31: the gold on the menu opens the Ship page */
   if(state===MENU&&!askName&&!confirmAct&&czT<=0){var gr=menuGoldRect();
-    if(inRect({x:gr.x-4,y:gr.y-4,w:gr.w+8,h:gr.h+8},mx,my)){sfx.open();state=UNLK;unlkTab=3;unlkSel=-1;unlkFoc=-1;return;}}
+    if(inRect({x:gr.x-4,y:gr.y-4,w:gr.w+8,h:gr.h+8},mx,my)){sfx.open();state=UNLK;unlkTab=3;unlkSel=-1;unlkFoc=-1;unlkScroll=0;unlkVel=0;return;}}
   if(itemsOpen){itemsPageTap(mx,my);return;}
   if(paneTap(mx,my))return;
   /* the items under the mods open the items page */
@@ -10284,10 +10337,30 @@ function down(e){
       for(i=0;i<SHIP_UP.length;i++)if(inRect(shipRowRect(i),mx,my)){pressed(shipBuyRect(i));shipTryBuy(i);return;}
       return;
     }
-    if(unlkSel>=0&&unlkTipR&&fDrawn-unlkTipF<3&&inRect(unlkTipR,mx,my)){unlkSel=-1;sfx.back();return;}
-    var uT=unlkTiles();
+    if(unlkTab===0){                            /* V3.47: a weapon card - buy it, if it is for sale */
+      var wc=unlkWCards();
+      for(i=0;i<wc.length;i++)if(inRect(wc[i].r,mx,my)){if(wForSale(wc[i].id)){pressed(wc[i].r);askBuyW(wc[i].id);}return;}
+      return;
+    }
+    var uT=unlkTiles(),selT=unlkSel>=0?uT[unlkSel]:null;
+    if(unlkSel>=0&&unlkTipR&&fDrawn-unlkTipF<3&&inRect(unlkTipR,mx,my)){
+      if(selT&&selT.item&&itemForSale(selT.item)){askBuyItem(selT.item);return;}   /* V3.47 */
+      unlkSel=-1;sfx.back();return;}
+    /* V3.47: the items page scrolls. A touch on it waits to see whether it
+       is a drag or a tap - the tap is acted on when the finger lifts. The
+       bar at the side can be dragged too. */
+    if(unlkTab===2){
+      if(!unlkInView(my)){unlkSel=-1;return;}
+      var ub=unlkBarRect();unlkVel=0;
+      unlkDrag={mx:mx,my:my,s0:unlkScroll,moved:false,hist:[[performance.now(),unlkScroll]],
+                bar:unlkMaxScroll()>0&&mx>=ub.x-6&&mx<=ub.x+ub.w+8};
+      if(unlkDrag.bar)unlkDragMove(my);
+      return;
+    }
     for(i=0;i<uT.length;i++)if(inRect(uT[i].r,mx,my)){
-      if(unlkSel===i){unlkSel=-1;sfx.back();}else{unlkSel=i;sfx.open();}
+      if(unlkSel===i){
+        if(uT[i].item&&itemForSale(uT[i].item)){askBuyItem(uT[i].item);return;}   /* V3.47: tapped again - buy it */
+        unlkSel=-1;sfx.back();}else{unlkSel=i;sfx.open();}
       return;}
     unlkSel=-1;
     return;
@@ -10366,6 +10439,7 @@ var hovX=-1,hovY=-1;
 function move(e){
   if(e.type==='mousemove'){hovX=pxFromEvent(e);hovY=pyFromEvent(e);kfHover(hovX,hovY);}
   if(stick.on&&e.touches){e.preventDefault();stickMove(e);return;}
+  if(unlkDrag){e.preventDefault();unlkDragMove(pyFromEvent(e));return;}   /* V3.47 */
   if(dragBoard){
     e.preventDefault();
     LB.scroll=Math.max(0,Math.min(boardMaxScroll(),dragFrom+(dragY-pyFromEvent(e))));
@@ -10394,6 +10468,7 @@ function move(e){
 }
 var fsTouch=false;
 function up(e){ptr.active=false;ptrHeld=false;dragChan=-1;dragBoard=false;
+  if(unlkDrag)unlkDragEnd(!!e&&e.type!=='blur'&&e.type!=='touchcancel');   /* V3.47 */
   stickEnd(e&&e.type!=='blur'?e:null);
   if(fsTouch){fsTouch=false;toggleFS();}}
 cv.addEventListener('mousedown',down);
@@ -10413,6 +10488,13 @@ window.addEventListener('touchend',up);
    those interruptions left the drag running. */
 window.addEventListener('touchcancel',up);
 window.addEventListener('blur',up);
+/* V3.47: the wheel scrolls the items page */
+cv.addEventListener('wheel',function(e){
+  if(state!==UNLK||unlkTab!==2||buyAsk)return;
+  e.preventDefault();
+  var cr=cv.getBoundingClientRect(),k=(cr.height||H)/H,d=e.deltaY*(e.deltaMode===1?16:e.deltaMode===2?H*k:1);
+  unlkVel=0;unlkScrollTo(unlkScroll+d/k*0.6);
+},{passive:false});
 
 /* ================= update ================= */
 function killAlien(a,i){
@@ -10442,7 +10524,7 @@ function killAlien(a,i){
     if(fresh){WAL.buys['fk:'+bnm]=1;ulRunGot['fk:'+bnm]=1;walSave();walSoon();RG.first.push(bnm);}
     bossNewQ.push(fresh?bnm:'');bossElQ.push(a.t.el||'fire');
     bossItemQ++;bossNmQ.push(a.t.nm||'BOSS');bossRewDelay=BR_DELAY;burst(a.x,cy,56,a.t.col,3.2,0.5);burst(a.x,cy,24,'#ffffff',2.2,0.3);
-    sfx.killBoss();shake=Math.max(shake,6);bossBounty();bossRushStart();bossKills++;
+    sfx.killBoss(a.t.el);shake=Math.max(shake,6);bossBounty();bossRushStart();bossKills++;
     /* the sixth dead opens VOLATILITY, there and then */
     if(bossesDown()&&wi<MAXWAVE)openInsanity();
   }
@@ -14342,7 +14424,7 @@ function loBoxRect(pane,i){
 }
 var MOD_SHORT={fire:'FIRE',dmg:'DAMAGE',luck:'LUCK',crit:'CRIT',critd:'CRIT DMG',xp:'XP GAIN',
                pick:'PICKUP',thrust:'THRUSTER',hull:'HULL',field:'FIELD',
-               curse:'VOLATILE',frame:'FRAME',pierce:'PIERCE',size:'SIZE',swift:'SWIFT'};
+               curse:'VOLATILE',frame:'FRAME',pierce:'PIERCE',size:'SIZE',swift:'SWIFT',dur:'DURATION'};
 function modValue(id){
   if(id==='fire')return pctTxt(upFire);
   if(id==='dmg')return upDmg.toFixed(2)+'X';
@@ -14359,6 +14441,7 @@ function modValue(id){
   if(id==='swift')return swPct(upSwift);
   if(id==='pierce')return '+'+upPierce;
   if(id==='size')return sizePct(upSize);
+  if(id==='dur')return upDur.toFixed(2)+'X';      /* V3.47: a fitted mod now */
   return '';
 }
 /* Each weapon's icon in profile, in game pixels around a centre: drawn from
@@ -14829,13 +14912,25 @@ function drawUnlkChooser(){
 }
 function unlkTab3Rect(i){var n=UNLK_TABS.length,tw=Math.min(W-192,600),w=Math.floor((tw-8*(n-1))/n);   /* V3.42: clear of BACK */
   return {x:Math.round(W/2-(n*w+8*(n-1))/2)+i*(w+8),y:40,w:w,h:20};}
-function unlkMods(){return UPGRADES.filter(function(u){return !u.off&&u.kind!=='once';});}
+/* V3.47: the surge part is salvage only - never a mod you fit - so it is
+   not on the mods page, needs no unlock and is in salvage from the start */
+function unlkMods(){return UPGRADES.filter(function(u){return !u.off&&u.kind!=='once'&&!u.salvOnly;});}
+/* V3.47: the weapon cards and where they sit - drawn from here, and tapped
+   from here to buy one */
+function unlkWCards(){
+  var WROWS=Math.ceil(W_ORDER.length/2),WCG=WROWS>3?3:7,WCH=WROWS>3?Math.floor((195-(WROWS-1)*WCG)/WROWS):58,
+      WL=ulSort(W_ORDER,'w',function(x){return x;}),out=[],i,r;
+  for(i=0;i<WL.length;i++){r=unlkCell(i,2,80,WCH,WCG);
+    if(i===W_ORDER.length-1&&W_ORDER.length%2===1)r.x=Math.round((W-r.w)/2);
+    out.push({r:r,id:WL[i]});}
+  return out;
+}
 /* V3.33: on the Unlocks pages, the starter pack first, then whatever you
    have earned since, then what is still locked - each group in its usual
    order - so a padlock never sits between two things you have */
 function ulRank(k,id){
-  if(k==='i'){var it=itemById(id);if(it&&itemLocked(it))return 2;}
-  else if(!ulHave(k,id))return 2;
+  if(k==='i'){var it=itemById(id);if(it&&itemLocked(it))return 3;if(it&&!itemBought(it))return 2;}
+  else{if(!ulHave(k,id))return 3;if(k==='w'&&!wBought(id))return 2;}   /* V3.47: then what is for sale */
   return ulStarter(k,id)?0:1;
 }
 function ulSort(L,k,idOf){
@@ -14857,7 +14952,12 @@ function unlkTiles(){
       out.push({r:r,mod:mods[i],lab:mods[i].id});
     }
   }else if(unlkTab===2){
-    /* a row per rarity, rarest last, its name on the left */
+    /* V3.47: a page that scrolls, every item in a place of its own */
+    var uv=unlkView(),UL=unlkItemLay(),oy=uv.top-Math.round(unlkScroll);
+    UL.tiles.forEach(function(q){var tr={x:q.x,y:q.y+oy,w:UI_S,h:UI_S};
+      out.push({r:tr,item:q.it,lab:q.it.id,rr:q.rr,st:{x:tr.x,y:tr.y+UI_S,w:UI_S,h:UI_ST+3}});});
+  }else if(false){
+    /* (before V3.47) a row per rarity, rarest last, its name on the left */
     /* the biggest tiles that fit; a rarity too long for one row is split
        into even rows rather than a full one and a straggler */
     /* V2.214: up to UNLK_ITEMS_ROW to a line, filled in order - a full line
@@ -14886,10 +14986,67 @@ function unlkTiles(){
   }
   return out;
 }
+/* V3.47: the items page. Each rarity under its own heading, at most
+   UI_PER to a line, every item always in the same place - the starter
+   pack first, then the rest in the order they are listed - so earning one
+   moves nothing. Under each tile: the box that takes it in or out of your
+   runs once it is yours, or its price while it is for sale. Taller than
+   the screen, so the page scrolls: drag it, or the wheel, or the arrows. */
+var UI_S=46,UI_G=8,UI_ST=14,UI_HD=16,UI_SB=12,UI_PER=11;
+var unlkScroll=0,unlkVel=0,unlkDrag=null;
+function unlkView(){return {top:78,bot:H-6};}
+function unlkItemsRow(rr){var L=ITEMS.filter(function(it){return it.r===rr;});
+  return L.filter(itemStarter).concat(L.filter(function(it){return !itemStarter(it);}));}
+function unlkItemLay(){
+  var cw=W-40-UI_SB,per=Math.max(1,Math.min(UI_PER,Math.floor((cw+UI_G)/(UI_S+UI_G)))),
+      bw=per*(UI_S+UI_G)-UI_G,x0=Math.round((W-bw-UI_SB)/2),y=4,tiles=[],heads=[],rr,its,j;
+  for(rr=0;rr<4;rr++){
+    its=unlkItemsRow(rr);heads.push({rr:rr,y:y});y+=UI_HD;
+    for(j=0;j<its.length;j++)tiles.push({it:its[j],rr:rr,x:x0+(j%per)*(UI_S+UI_G),y:y+Math.floor(j/per)*(UI_S+UI_ST+UI_G)});
+    y+=Math.ceil(its.length/per)*(UI_S+UI_ST+UI_G)+2;
+  }
+  return {tiles:tiles,heads:heads,h:y,x0:x0,bw:bw};
+}
+function unlkMaxScroll(){var v=unlkView();return Math.max(0,unlkItemLay().h-(v.bot-v.top));}
+function unlkScrollTo(y){unlkScroll=Math.max(0,Math.min(unlkMaxScroll(),y));}
+function unlkInView(y){var v=unlkView();return y>=v.top&&y<=v.bot;}
+function unlkBarRect(){var L=unlkItemLay(),v=unlkView();return {x:L.x0+L.bw+8,y:v.top+2,w:4,h:v.bot-v.top-4};}
+/* a tap that did not turn into a drag: the box or price under a tile, or
+   the tile itself */
+function unlkItemTap(mx,my){
+  var uT=unlkTiles(),i,t;
+  if(!unlkInView(my)){unlkSel=-1;return;}
+  for(i=0;i<uT.length;i++){t=uT[i];
+    if(inRect(t.st,mx,my)){
+      if(itemCanToggle(t.item)){itemSetOff(t.item,!itemOff(t.item));sfx.pick();return;}
+      if(itemForSale(t.item)){askBuyItem(t.item);return;}
+    }
+    if(inRect(t.r,mx,my)){
+      if(unlkSel===i){
+        if(itemForSale(t.item)){askBuyItem(t.item);return;}   /* tapped again - buy it */
+        unlkSel=-1;sfx.back();}else{unlkSel=i;sfx.open();}
+      return;}
+  }
+  unlkSel=-1;
+}
+function unlkDragMove(y){
+  var d=unlkDrag;
+  if(d.bar){var b=unlkBarRect();unlkScrollTo((y-b.y)/b.h*(unlkMaxScroll()+(unlkView().bot-unlkView().top))-(unlkView().bot-unlkView().top)/2);return;}
+  if(!d.moved&&Math.abs(y-d.my)>5){d.moved=true;unlkSel=-1;}
+  if(d.moved){unlkScrollTo(d.s0-(y-d.my));
+    var n=performance.now();d.hist.push([n,unlkScroll]);while(d.hist.length>2&&n-d.hist[0][0]>100)d.hist.shift();}
+}
+function unlkDragEnd(tap){
+  var d=unlkDrag;unlkDrag=null;
+  if(!d||state!==UNLK||unlkTab!==2||buyAsk)return;
+  if(!d.moved&&!d.bar){if(tap)unlkItemTap(d.mx,d.my);return;}
+  if(d.moved&&d.hist.length>1){var a=d.hist[0],b=d.hist[d.hist.length-1],dt=b[0]-a[0];
+    if(dt>0&&performance.now()-b[0]<80)unlkVel=Math.max(-1500,Math.min(1500,(b[1]-a[1])/dt*1000));}
+}
 /* pointed at with a mouse, or pinned by a tap (or a click) */
 function unlkHoverIdx(T){
   var i;
-  if(hasMouse())for(i=0;i<T.length;i++)if(inRect(T[i].r,hovX,hovY))return i;
+  if(hasMouse())for(i=0;i<T.length;i++)if(inRect(T[i].r,hovX,hovY)&&(!T[i].st||unlkInView(hovY)))return i;
   return (unlkSel>=0&&unlkSel<T.length)?unlkSel:-1;
 }
 /* Wherever it covers none of the other tiles: to the right, under, over,
@@ -14970,6 +15127,13 @@ function drawItemTip(it,tile){
   /* V3.32: the line at the foot says whether you have it - widen for it */
   var foot=it.summon?[{s:itemLocked(it)?'LOCKED - KILL THE '+it.summon+' TO UNLOCK':(devMode&&!WAL.buys['fk:'+it.summon]?'DEV MODE SHOWS IT UNLOCKED':'UNLOCKED'),
       c:itemLocked(it)?'#ff9a9a':'#5ce07a'}]:null;
+  /* V3.47: unlocked but not bought - its price, and the way to buy it */
+  if(itemForSale(it))foot=[{s:'UNLOCKED - BUY IT TO FIND IT IN RUNS',c:'#5ce07a'},
+    {s:'TAP AGAIN TO BUY: '+fmtN(ITEM_PRICE[it.r])+' GOLD',c:C_GOLD}];
+  /* V3.47: yours - in your runs, or turned off; the starter pack always in */
+  else if(itemCanToggle(it))foot=itemOff(it)?[{s:'TURNED OFF - NOT IN YOUR RUNS',c:'#ffb86b'},{s:'TICK ITS BOX TO PUT IT BACK IN',c:'#9fb4cf'}]:
+    [{s:'OWNED - IN YOUR RUNS',c:'#5ce07a'},{s:'UNTICK ITS BOX TO LEAVE IT OUT',c:'#9fb4cf'}];
+  else if(itemStarter(it))foot=[{s:'STARTER PACK - ALWAYS IN YOUR RUNS',c:'#5ce07a'}];
   var c=RARITY[it.r].col,w=Math.max(204,foot?txtW(foot[0].s)+20:0),k,a=wrapPlain(it.txt,w-18),b=wrapPlain(it.more,w-18);
   if(!foot)foot=ulFoot('i',it.id,w-18);
   var h=7+12+14+a.length*10+5+b.length*10+6+ulFootH(foot)+5,R=unlkTipPlace(tile,w,h),y=R.y+7;
@@ -14979,6 +15143,45 @@ function drawItemTip(it,tile){
   for(k=0;k<a.length;k++){txt(a[k],R.x+10,y,'#e6eefb');y+=10;}
   y+=5;for(k=0;k<b.length;k++){txt(b[k],R.x+10,y,'#9fb4cf');y+=10;}
   y+=6;ulFootDraw(foot,R.x+10,y,w-20);
+}
+/* V3.47: the items page - headings, tiles, the box or price under each,
+   cut off at the top and bottom of its window, and the bar at the side */
+function drawUnlkItems(T,hi){
+  var v=unlkView(),L=unlkItemLay(),oy=v.top-Math.round(unlkScroll),i,t,r,c,b,newTags=[],own,off;
+  ctx.save();ctx.beginPath();ctx.rect(0,v.top,W,v.bot-v.top);ctx.clip();
+  L.heads.forEach(function(h){var hy=h.y+oy+2,hc=RARITY[h.rr].col,hl=RARITY[h.rr].k;
+    txt(hl,L.x0,hy,hc);ctx.globalAlpha=0.35;ctx.fillStyle=hc;
+    ctx.fillRect(L.x0+txtW(hl)+6,hy+3,L.bw-txtW(hl)-6,1);ctx.globalAlpha=1;});
+  for(i=0;i<T.length;i++){
+    t=T[i];r=t.r;if(r.y>v.bot||r.y+r.h+UI_ST<v.top)continue;
+    c=RARITY[t.item.r].col;own=itemCanToggle(t.item);off=own&&itemOff(t.item);
+    panel(r,i===hi?'#ffffff':(off?'#3a4a68':c),i===hi?'#121a2c':'rgba(10,15,28,0.85)');
+    ctx.fillStyle='#070a12';ctx.fillRect(r.x+4,r.y+4,r.w-8,r.h-8);
+    if(itemLocked(t.item))ctx.globalAlpha=0.28;else if(off)ctx.globalAlpha=0.4;
+    drawItemIcon(t.item,r.x+Math.round((r.w-3*ITEM_PX)/2),r.y+Math.round((r.h-3*ITEM_PX)/2),3);
+    ctx.globalAlpha=1;
+    if(itemLocked(t.item))drawIcon(IC_LOCK,r.x+r.w-10,r.y+3,'#ff9a9a');
+    /* under it: the box once it is yours, its price while it is for sale */
+    b={x:r.x+Math.round(r.w/2)-5,y:r.y+r.h+3,w:10,h:10};
+    if(own){
+      ctx.fillStyle=off?'#55708f':'#5ce07a';ctx.fillRect(b.x,b.y,b.w,b.h);
+      ctx.fillStyle='#070a12';ctx.fillRect(b.x+1,b.y+1,b.w-2,b.h-2);
+      if(!off){ctx.fillStyle='#5ce07a';                                 /* the tick */
+        ctx.fillRect(b.x+2,b.y+5,1,2);ctx.fillRect(b.x+3,b.y+6,1,2);ctx.fillRect(b.x+4,b.y+7,1,1);
+        ctx.fillRect(b.x+5,b.y+5,1,2);ctx.fillRect(b.x+6,b.y+4,1,2);ctx.fillRect(b.x+7,b.y+2,1,2);}
+    }else if(itemForSale(t.item)){
+      var ps=fmtN(ITEM_PRICE[t.item.r]),pw=txtW(ps)+10,px=r.x+Math.round((r.w-pw)/2);
+      drawCoin(px,b.y+1,1);txt(ps,px+10,b.y+1,C_COIN);
+    }
+    if(isNew('i',t.item.id))newTags.push(r);
+  }
+  newTags.forEach(function(q){drawNewTag(q.x-3,q.y-6);});
+  ctx.restore();
+  /* the bar: how far down the page you are */
+  var mx=unlkMaxScroll();
+  if(mx>0){var br=unlkBarRect(),th=Math.max(18,Math.round(br.h*br.h/(br.h+mx))),ty=br.y+Math.round((br.h-th)*unlkScroll/mx);
+    ctx.fillStyle='#1a2236';ctx.fillRect(br.x,br.y,br.w,br.h);
+    ctx.fillStyle=unlkDrag&&unlkDrag.bar?'#9fb4cf':'#55708f';ctx.fillRect(br.x,ty,br.w,th);}
 }
 function drawUnlocks(){
   ctx.fillStyle='rgba(5,4,12,0.92)';ctx.fillRect(0,0,W,H);
@@ -15008,11 +15211,10 @@ function drawUnlocks(){
        icon in its well, the name with its tag beside it, and the lines. */
     var WROWS=Math.ceil(W_ORDER.length/2),WCG=WROWS>3?3:7,WCH=WROWS>3?Math.floor((195-(WROWS-1)*WCG)/WROWS):58,
         tight=WCH<50,wy0=tight?5:7,wbar=tight?13:17,wl0=tight?17:23,wlp=tight?9:10,wpad=tight?5:7;
-    var WL=ulSort(W_ORDER,'w',function(x){return x;});
-    for(i=0;i<WL.length;i++){
-      id=WL[i];c=WEAPONS[id].col;r=unlkCell(i,2,80,WCH,WCG);
-      if(i===W_ORDER.length-1&&W_ORDER.length%2===1)r.x=Math.round((W-r.w)/2);
-      var wl=wLocked(id);
+    var WCs=unlkWCards();
+    for(i=0;i<WCs.length;i++){
+      id=WCs[i].id;c=WEAPONS[id].col;r=WCs[i].r;
+      var wl=wLocked(id),wsale=!wl&&!wBought(id);
       panel(r,wl?'#3a4a68':c,'rgba(10,15,28,0.85)');
       ctx.fillStyle=wl?'#3a4a68':c;ctx.fillRect(r.x,r.y,4,r.h);
       /* the icon at twice size, in a well of its own */
@@ -15023,8 +15225,11 @@ function drawUnlocks(){
       if(wl)drawIcon(IC_LOCK,r.x+72,r.y+wpad+2,'#ff9a9a');
       txt(WEAPONS[id].name,r.x+92,r.y+wy0,wl?'#9fb4cf':'#ffffff');
       /* V3.33: fitted from the start, open from the start, earned, or not yet */
-      var tag=id==='mg'?'STARTING WEAPON':(wl?'LOCKED':(START_WPN[id]?'STARTER PACK':'UNLOCKED'));
-      txt(tag,r.x+r.w-8-txtW(tag),r.y+wy0,id==='mg'?C_GOLD:(wl?'#ff9a9a':'#5ce07a'));
+      var tag=id==='mg'?'STARTING WEAPON':(wl?'LOCKED':(START_WPN[id]?'STARTER PACK':(wsale?'TAP TO BUY':'OWNED')));
+      if(wsale){var wgs=fmtN(W_PRICE),wgx=r.x+r.w-8-txtW(wgs);           /* V3.47: its price */
+        drawCoin(wgx-10,r.y+wy0,1);txt(wgs,wgx,r.y+wy0,C_COIN);
+        txt(tag,wgx-16-txtW(tag),r.y+wy0,C_GOLD);}
+      else txt(tag,r.x+r.w-8-txtW(tag),r.y+wy0,id==='mg'?C_GOLD:(wl?'#ff9a9a':'#5ce07a'));
       if(!tight){ctx.fillStyle=c;ctx.fillRect(r.x+92,r.y+wbar,14,2);}   /* no room under the name for it on four rows */
       if(isNew('w',id))drawNewTag(r.x+6,r.y-6);                     /* V3.35 */
       if(wl){
@@ -15059,7 +15264,8 @@ function drawUnlocks(){
   }else{
     T=unlkTiles();hi=unlkHoverIdx(T);var newTags=[];
     txt(unlkTab===1?'YOUR FIRST '+shipLv('ms')+' ARE YOURS FOR THE RUN. '+how:
-                    'ITEMS COME FROM SHARDS - KILLS GIVE FRAGMENTS. '+how,W/2,68,'#55708f',true);
+                    'ITEMS COME FROM SHARDS. '+how.replace('.','')+' - UNTICK ONE TO LEAVE IT OUT OF YOUR RUNS.',W/2,68,'#55708f',true);
+    if(unlkTab===2){drawUnlkItems(T,hi);T=[];}                         /* V3.47 */
     for(i=0;i<T.length;i++){
       t=T[i];r=t.r;on=(i===hi);
       if(t.mod){
@@ -15083,13 +15289,21 @@ function drawUnlocks(){
         ctx.globalAlpha=1;
         /* V3.32: a power not unlocked yet is padlocked */
         if(itemLocked(t.item))drawIcon(IC_LOCK,r.x+r.w-10,r.y+3,'#ff9a9a');
+        else if(!itemBought(t.item))drawCoin(r.x+r.w-10,r.y+r.h-10,1);   /* V3.47: unlocked, for sale - low, clear of NEW! */
       }
       if(t.item&&isNew('i',t.item.id))newTags.push(t.r);              /* V3.35: drawn over the row */
     }
     newTags.forEach(function(q){drawNewTag(q.x-3,q.y-6);});
   }
   drawBackBtn(kfR(unlkBackRect()));
-  if((unlkTab===1||unlkTab===2)&&hi>=0){unlkTilesNow=T;t=T[hi];if(t.mod)drawModTip(t.mod,t.r);else drawItemTip(t.item,t.r);}
+  if(unlkTab===2){                                                       /* V3.47 */
+    T=unlkTiles();hi=unlkHoverIdx(T);
+    var tv=unlkView(),vis=T.filter(function(q){return q.r.y+q.r.h>tv.top&&q.r.y<tv.bot;}).map(function(q){
+      return {r:{x:q.r.x,y:q.r.y,w:q.r.w,h:q.r.h+UI_ST}};});
+    if(hi>=0&&T[hi].r.y+T[hi].r.h>tv.top&&T[hi].r.y<tv.bot){unlkTilesNow=vis;t=T[hi];
+      drawItemTip(t.item,{x:t.r.x,y:t.r.y,w:t.r.w,h:t.r.h+UI_ST});}
+  }else
+  if(unlkTab===1&&hi>=0){unlkTilesNow=T;t=T[hi];drawModTip(t.mod,t.r);}
 }
 
 /* ================= THE OPPOSITION =================
@@ -15186,7 +15400,6 @@ var UNL=[
   ['i','phoenix','die',25,'DIE 25 TIMES.'],
   ['m','field','inv',3,'COLLECT 3 INVULNERABILITY SURGES.'],
   ['m','frame','hits',100,'TAKE 100 HITS.'],
-  ['m','surge','surg',25,'COLLECT 25 SURGES.'],
   ['m','curse','xsf',1,'BEAT THE FINAL BOSS, STARFALL.'],
   ['m','swift','xnh',300,'GO 5 MINUTES OF ONE RUN WITHOUT BEING HIT. A HIT ON THE FORCE FIELD COUNTS, A DODGE DOES NOT.','t'],
   ['m','luck','xvol',1,'CHOOSE A VOLATILE UPGRADE. AUTO LEVEL DOES NOT COUNT.'],
@@ -15208,6 +15421,22 @@ function ulReq(k,id){return UNL_BY[k+':'+id]||null;}
 function ulHave(k,id){var r=ulReq(k,id);return devMode||!r||!!WAL.buys[ulKey(r)];}
 function ulStarter(k,id){return !!(k==='i'?START_ITEMS:k==='m'?START_MODS:START_WPN)[id];}
 function modLocked(id){return !ulHave('m',id);}
+/* V3.47: an item or a weapon you have unlocked still has to be BOUGHT with
+   gold before it turns up in a run - far cheaper than the ship upgrades.
+   Items by rarity, weapons all one price. The starter pack is yours free;
+   mods are still free once unlocked. A purchase is a key in the purse like
+   any other (bi:ITEM, bw:WEAPON), so it follows the account. */
+var ITEM_PRICE=[100,500,1000,2500],W_PRICE=1000;
+function itemBuyKey(it){return 'bi:'+it.id.toUpperCase();}
+function wBuyKey(id){return 'bw:'+id.toUpperCase();}
+function itemBought(it){return devMode||(!it.summon&&ulStarter('i',it.id))||!!WAL.buys[itemBuyKey(it)];}
+function wBought(id){return devMode||!!START_WPN[id]||!!WAL.buys[wBuyKey(id)];}
+function itemForSale(it){return !itemLocked(it)&&!itemBought(it);}
+function wForSale(id){return !wLocked(id)&&!wBought(id);}
+function askBuyItem(it){askBuy(itemBuyKey(it),'BUY '+it.name+'?',RARITY[it.r].k+' ITEM - ADDS IT TO YOUR RUNS',function(){
+  /* bought, it moves up among what you own - keep its info open on it, not on whatever slid into its old place */
+  var uT=unlkTiles(),i;unlkSel=-1;for(i=0;i<uT.length;i++)if(uT[i].item===it){unlkSel=i;break;}});}
+function askBuyW(id){askBuy(wBuyKey(id),'BUY THE '+WEAPONS[id].name+'?','WEAPON - ADDS IT TO YOUR RUNS',null);}
 function wLocked(id){return !ulHave('w',id);}
 function ulName(r){
   if(r.k==='i'){var it=itemById(r.id);return it?it.name:r.id;}
@@ -15224,7 +15453,7 @@ var UL_SUM=['inv','hits','surg','gems','wrk','frag','lowk','boss','kill','rep','
 var ulRunGot={};
 function runGot(k,id){if(devMode)return false;var r=ulReq(k,id);return !!(r&&ulRunGot[ulKey(r)]);}
 function itemRunGot(it){if(devMode)return false;return it.summon?!!ulRunGot['fk:'+it.summon]:runGot('i',it.id);}
-function wPoolLocked(id){return wLocked(id)||runGot('w',id);}
+function wPoolLocked(id){return wLocked(id)||runGot('w',id)||!wBought(id);}
 function modPoolLocked(id){return modLocked(id)||runGot('m',id);}
 function ruReset(){RU={tq:[],nh:0,nb:0,hov:0};ulTick=0;UL_SRC='';ulRing=false;RUL=[];ulToasts=[];ulRunGot={};}
 /* the counts the game keeps anyway, read live */
@@ -15460,6 +15689,8 @@ function buyPrice(k){
   var m=/^([a-z]+)(\d)$/.exec(k),u,i;
   if(m&&(u=upDef(m[1]))){i=+m[2]-u.base-1;return (i>=0&&i<u.price.length)?u.price[i]:0;}
   if(k.indexOf('h:')===0)return HULL_PRICE[k.slice(2)]||0;
+  if(k.indexOf('bi:')===0){var bit=itemById(k.slice(3).toLowerCase());return bit?ITEM_PRICE[bit.r]:0;}   /* V3.47 */
+  if(k.indexOf('bw:')===0)return WEAPONS[k.slice(3).toLowerCase()]?W_PRICE:0;
   if(k.indexOf('f:')===0)return FLAME_PRICE[k.slice(2)]||0;
   return 0;
 }
@@ -17595,6 +17826,11 @@ function frameBody(now){
      goes the moment that screen does - back on it, it has to be tapped
      open again rather than still hanging there */
   if(wTipPin&&!panesShown())wTipPin=null;
+  if(state===UNLK&&unlkTab===2){                       /* V3.47 */
+    if(!unlkDrag&&unlkVel){var dtv=Math.min(0.1,Math.max(0,dt));unlkScrollTo(unlkScroll+unlkVel*dtv);unlkVel*=Math.exp(-4.5*dtv);
+      if(Math.abs(unlkVel)<6||unlkScroll<=0||unlkScroll>=unlkMaxScroll())unlkVel=0;}
+    else unlkScrollTo(unlkScroll);
+  }
   /* V2.217: a frame that took longer than a twentieth of a second used to be
      cut down to one, so a struggling phone ran the whole game in slow motion
      - ten seconds to the clock's one. Up to a tenth of a second now runs as
