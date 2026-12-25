@@ -1788,7 +1788,7 @@ function bulletDmg(){return DMG*upDmg;}
 function pct(m){return Math.round((m-1)*100);}
 
 /* ================= waves ================= */
-var VERSION='V3.49';
+var VERSION='V3.50';
 var MAXWAVE=100;
 /* Difficulty is carried by HP, speed, concurrency and spawn rate rather than
    by ever-longer waves, so a late wave is savage but still finishes. */
@@ -4547,9 +4547,15 @@ function bossAlive(){
   for(var i=0;i<aliens.length;i++)if(aliens[i].t.boss)return true;
   return false;
 }
+/* V3.50: the boss arrives WITH its banner. It used to join the front of the
+   queue and wait for the spawner like anything else - and the spawner waits
+   for room, so on a full screen (or with the heavies at their cap, when the
+   queue is served round it) the name went up and the boss turned up 2 to 28
+   seconds later, measured. Now it is put down at once, past both caps. */
 function sendBoss(){
   bossSeen++;
   queue.unshift('boss');
+  spawnAlien(true);
   var bn=bossNth(bossSeen-1);banner=bn.nm;bannerT=2.2;bannerCol=EL_COL[bn.el]||'';sfx.wave();
 }
 var QUEUE_FLOOR=5;               /* top it up before it can empty */
@@ -10485,6 +10491,7 @@ function down(e){
     var uT=unlkTiles(),selT=unlkSel>=0?uT[unlkSel]:null;
     if(unlkSel>=0&&unlkTipR&&fDrawn-unlkTipF<3&&inRect(unlkTipR,mx,my)){
       if(selT&&selT.item&&itemForSale(selT.item)){askBuyItem(selT.item);return;}   /* V3.47 */
+      if(selT&&selT.mod&&modForSale(selT.mod.id)){askBuyMod(selT.mod.id);return;}   /* V3.50 */
       unlkSel=-1;sfx.back();return;}
     /* V3.47: the items page scrolls. A touch on it waits to see whether it
        is a drag or a tap - the tap is acted on when the finger lifts. The
@@ -10500,6 +10507,7 @@ function down(e){
     for(i=0;i<uT.length;i++)if(inRect(uT[i].r,mx,my)){
       if(unlkSel===i){
         if(uT[i].item&&itemForSale(uT[i].item)){askBuyItem(uT[i].item);return;}   /* V3.47: tapped again - buy it */
+        if(uT[i].mod&&modForSale(uT[i].mod.id)){askBuyMod(uT[i].mod.id);return;}   /* V3.50 */
         unlkSel=-1;sfx.back();}else{unlkSel=i;sfx.open();}
       return;}
     unlkSel=-1;
@@ -15128,7 +15136,7 @@ function unlkWCards(){
    order - so a padlock never sits between two things you have */
 function ulRank(k,id){
   if(k==='i'){var it=itemById(id);if(it&&itemLocked(it))return 3;if(it&&!itemBought(it))return 2;}
-  else{if(!ulHave(k,id))return 3;if(k==='w'&&!wBought(id))return 2;}   /* V3.47: then what is for sale */
+  else{if(!ulHave(k,id))return 3;if(k==='w'&&!wBought(id))return 2;if(k==='m'&&!modBought(id))return 2;}   /* V3.47: then what is for sale; V3.50 mods too */
   return ulStarter(k,id)?0:1;
 }
 function ulSort(L,k,idOf){
@@ -15290,7 +15298,8 @@ function drawModTip(u,tile){
       ins=u.id==='field'?'THE FIRST CARD INSTALLS IT WITH 5 FP.':
           (u.id==='frame'?'THE FIRST CARD INSTALLS IT AT '+FRAME_BASE+' DAMAGE.':
           (u.id==='swift'?'THE FIRST CARD INSTALLS IT AT 5%. EACH +10% AFTER ADDS 0.5% - A SHARE OF THE 5%, NEVER COMPOUNDING - UP TO '+Math.round(SW_CAP*100)+'%.':'')),
-      il=ins?wrapPlain(ins,w-18):[],ft=ulFoot('m',u.id,w-18),
+      il=ins?wrapPlain(ins,w-18):[],ft=modForSale(u.id)?[{s:'UNLOCKED - NOT BOUGHT YET',c:'#5ce07a'},
+        {s:'TAP AGAIN TO BUY: '+fmtN(modPrice(u.id))+' GOLD',c:C_GOLD}]:ulFoot('m',u.id,w-18),   /* V3.50 */
       h=7+13+ls.length*10+(il.length?5+il.length*10:0)+6+11+40+6+ulFootH(ft)+5,
       R=unlkTipPlace(tile,w,h),y=R.y+7;
   panel(R,c,'#070910');ctx.fillStyle=c;ctx.fillRect(R.x,R.y,3,R.h);
@@ -15436,6 +15445,7 @@ function drawUnlocks(){
   if(unlkTab<0){
     drawUnlkChooser();
     drawBackBtn(kfR(unlkBackRect()));
+    drawUnlkGold();
     return;
   }
   for(i=0;i<UNLK_TABS.length;i++){
@@ -15524,6 +15534,7 @@ function drawUnlocks(){
         drawModIcon(t.mod.id,r.x+Math.round((r.w-27)/2),r.y+Math.round((r.h-27-14)/2),3,c);
         ctx.globalAlpha=1;
         if(ml)drawIcon(IC_LOCK,r.x+r.w-10,r.y+3,'#ff9a9a');      /* V3.33: not earned yet */
+        else if(!modBought(t.mod.id))drawCoin(r.x+r.w-10,r.y+4,1);   /* V3.50: unlocked, for sale */
         txt(t.mod.name,r.x+r.w/2,r.y+r.h-17,ml?'#55708f':c,true);
         if(isNew('m',t.mod.id))drawNewTag(r.x-3,r.y-6);                /* V3.35 */
       }else{
@@ -15544,6 +15555,7 @@ function drawUnlocks(){
     newTags.forEach(function(q){drawNewTag(q.x-3,q.y-6);});
   }
   drawBackBtn(kfR(unlkBackRect()));
+  drawUnlkGold();                                                        /* V3.50 */
   if(unlkTab===2){                                                       /* V3.47 */
     T=unlkTiles();hi=unlkHoverIdx(T);
     var tv=unlkView(),vis=T.filter(function(q){return q.r.y+q.r.h>tv.top&&q.r.y<tv.bot;}).map(function(q){
@@ -15671,10 +15683,21 @@ function ulStarter(k,id){return !!(k==='i'?START_ITEMS:k==='m'?START_MODS:START_
 function modLocked(id){return !ulHave('m',id);}
 /* V3.47: an item or a weapon you have unlocked still has to be BOUGHT with
    gold before it turns up in a run - far cheaper than the ship upgrades.
-   Items by rarity, weapons all one price. The starter pack is yours free;
-   mods are still free once unlocked. A purchase is a key in the purse like
-   any other (bi:ITEM, bw:WEAPON), so it follows the account. */
+   Items by rarity, weapons all one price. The starter pack is yours free.
+   A purchase is a key in the purse like any other (bi:ITEM, bw:WEAPON,
+   V3.50 bm:MOD), so it follows the account. */
 var ITEM_PRICE=[100,500,1000,2500],W_PRICE=1000;
+/* V3.50: mods are bought too - 1,000 each, 1,500 for XP GAIN, LUCK and
+   VOLATILITY. The starter seven are free, and the surge part (salvage
+   only, on no page) needs no buying. */
+var MOD_PRICE=1000,MOD_PRICE_HI={xp:1,luck:1,curse:1};
+function modPrice(id){return MOD_PRICE_HI[id]?1500:MOD_PRICE;}
+function modBuyKey(id){return 'bm:'+id.toUpperCase();}
+function modBought(id){var u=upById(id);return devMode||!!START_MODS[id]||!!(u&&u.salvOnly)||!!WAL.buys[modBuyKey(id)];}
+function modForSale(id){return !modLocked(id)&&!modBought(id);}
+function askBuyMod(id){var u=upById(id);
+  askBuy(modBuyKey(id),'BUY '+u.name+'?','MOD - ADDS IT TO YOUR RUNS',function(){
+    var uT=unlkTiles(),i;unlkSel=-1;for(i=0;i<uT.length;i++)if(uT[i].mod&&uT[i].mod.id===id){unlkSel=i;break;}});}
 function itemBuyKey(it){return 'bi:'+it.id.toUpperCase();}
 function wBuyKey(id){return 'bw:'+id.toUpperCase();}
 function itemBought(it){return devMode||(!it.summon&&ulStarter('i',it.id))||!!WAL.buys[itemBuyKey(it)];}
@@ -15711,7 +15734,7 @@ var ulRunGot={};
 function runGot(k,id){if(devMode)return false;var r=ulReq(k,id);return !!(r&&ulRunGot[ulKey(r)]);}
 function itemRunGot(it){if(devMode)return false;return it.summon?!!ulRunGot['fk:'+it.summon]:runGot('i',it.id);}
 function wPoolLocked(id){return wLocked(id)||runGot('w',id)||!wBought(id);}
-function modPoolLocked(id){return modLocked(id)||runGot('m',id);}
+function modPoolLocked(id){return modLocked(id)||runGot('m',id)||!modBought(id);}   /* V3.50: or not bought */
 function ruReset(){RU={tq:[],nh:0,nb:0,hov:0};ulTick=0;UL_SRC='';ulRing=false;RUL=[];ulToasts=[];ulRunGot={};}
 /* the counts the game keeps anyway, read live */
 function ruVal(k){
@@ -15948,6 +15971,7 @@ function buyPrice(k){
   if(k.indexOf('h:')===0)return HULL_PRICE[k.slice(2)]||0;
   if(k.indexOf('bi:')===0){var bit=itemById(k.slice(3).toLowerCase());return bit?ITEM_PRICE[bit.r]:0;}   /* V3.47 */
   if(k.indexOf('bw:')===0)return WEAPONS[k.slice(3).toLowerCase()]?W_PRICE:0;
+  if(k.indexOf('bm:')===0){var bmu=upById(k.slice(3).toLowerCase());return bmu&&!bmu.salvOnly&&!START_MODS[bmu.id]?modPrice(bmu.id):0;}   /* V3.50 */
   if(k.indexOf('bs:')===0)return shipTypeIdx(k.slice(3).toLowerCase())>0?SHIP_PRICE:0;          /* V3.49 */
   if(k.indexOf('f:')===0)return FLAME_PRICE[k.slice(2)]||0;
   return 0;
@@ -16116,6 +16140,12 @@ walSwitch();shipApply();
    Top right, sitting on the leaderboard's right edge just above it - the
    one spot clear of the wordmark at every width, however big the number
    gets. A tap opens the Ship page, where it is spent. */
+/* V3.50: your gold, always in the top right of every Unlocks page - level
+   with the title, well clear of the tabs below even at six figures */
+function drawUnlkGold(){
+  var a=fmtN(walBal()),w=txtBigW(a,2)+18,x=W-10-w,y=14;
+  drawCoin(x,y,2);txtBig(a,x+18+txtBigW(a,2)/2,y,C_COIN,2);
+}
 function menuGoldRect(){
   var a=fmtN(walBal()),w=txtBigW(a,2)+18;
   return {x:LB_X+LB_W-w,y:LB_TOP-30,w:w,h:14};
@@ -16294,8 +16324,7 @@ function shipTryBuy(i){
   askBuy(u.id+(n+1),shipBuyTitle(u.id),shipBuySub(u.id));
 }
 function drawShipPage(){
-  var bal=walBal(),i,u,r,b,n,mx,nx,k,px,cur,a=fmtN(bal),aw=txtBigW(a,2),gx=Math.round(W/2-(aw+18)/2);
-  drawCoin(gx,65,2);txtBig(a,gx+18+aw/2,65,C_COIN,2);
+  var bal=walBal(),i,u,r,b,n,mx,nx,k,px,cur;     /* V3.50: the gold is top right now, on every page */
   for(i=0;i<SHIP_UP.length;i++){
     u=SHIP_UP[i];r=shipRowRect(i);n=shipLv(u.id);mx=shipMax(u.id);nx=shipNext(u.id);
     panel(r,u.col,'rgba(10,15,28,0.85)');ctx.fillStyle=u.col;ctx.fillRect(r.x,r.y,3,r.h);
