@@ -1788,7 +1788,7 @@ function bulletDmg(){return DMG*upDmg;}
 function pct(m){return Math.round((m-1)*100);}
 
 /* ================= waves ================= */
-var VERSION='V3.51';
+var VERSION='V3.52';
 var MAXWAVE=100;
 /* Difficulty is carried by HP, speed, concurrency and spawn rate rather than
    by ever-longer waves, so a late wave is savage but still finishes. */
@@ -12698,6 +12698,7 @@ function update(dt){
       for(var hl=0;hl<aliens.length;hl++){
         var oh=aliens[hl];
         if(oh===al||oh.hp>=oh.max)continue;
+        if(oh.t.boss)continue;                  /* V3.52: nothing else heals a boss */
         if(oh.hstamp===healStamp)continue;      /* another knitter has it */
         var hdx=oh.x-al.x,hdy=(oh.y+oh.t.h/2)-(al.y+al.t.h/2);
         if(hdx*hdx+hdy*hdy>hr*hr)continue;
