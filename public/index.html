@@ -735,12 +735,23 @@ var COMET=[
 '.UUUUJJJUUUU....',
 '..uUUUUUUUu.....',
 '...uuuuuuu......'];
+/* V3.54: a hull can declare a seam - a dark line between its wings and its
+   body. A body pixel (B) that touches a wing pixel (A or H) edge-on takes
+   it, so the wing's gold outline is kept whole and the line runs inside it. */
+function seamAt(rows,r,c){
+  var d=[[0,-1],[0,1],[-1,0],[1,0]],i,q,row;
+  for(i=0;i<4;i++){row=rows[r+d[i][1]];q=row?row.charAt(c+d[i][0]):'';if(q==='A'||q==='H')return true;}
+  return false;
+}
+function hullName(t){return t?(t.name||t.k):'';}
+function hullNameK(k){for(var i=0;i<SHIP_THEMES.length;i++)if(SHIP_THEMES[i].k===k)return hullName(SHIP_THEMES[i]);return k;}
 function mk(rows,over){
   var h=rows.length,w=rows[0].length;
   var c=document.createElement('canvas');c.width=w;c.height=h;
   var x=c.getContext('2d');
   for(var y=0;y<h;y++)for(var i=0;i<w;i++){
     var ch0=rows[y].charAt(i),col=(over&&over[ch0])||PAL[ch0];
+    if(ch0==='B'&&over&&over.seam&&seamAt(rows,y,i))col=over.seam;
     if(col){x.fillStyle=col;x.fillRect(i,y,1,1);}
   }
   return c;
@@ -958,9 +969,11 @@ var SHIP_THEMES=[
      pixels are the wings, B the fuselage, so gold wings over a much darker
      green than the standard hull. */
   {k:'FAE',   A:'#ffd34d',B:'#1e5c1e',C:'#0d2a10',only:'hfnvug'},
-  /* Dark grey hull, gold wings, and a white glint picked out along the wings'
-     leading edge - the only hull so far to declare its own H. */
-  {k:'SABLE', A:'#e8b835',B:'#4f5661',C:'#23262c',H:'#ffffff',only:'1m1xx6o'}
+  /* V3.54: KNOX (was SABLE). Gold wings, a WHITE body, and a black seam
+     between the two (see seamAt). Shown as KNOX everywhere; the key stays
+     SABLE, because that is what the account and the board rows already
+     carry - renaming the key would turn its runs blue on the board. */
+  {k:'SABLE', name:'KNOX', A:'#e8b835',B:'#ffffff',C:'#23262c',H:'#ffffff',seam:'#000000',only:'1m1xx6o'}
 ];
 /* Gated on a HASH of the player id, never the id itself: the id doubles as
    that player's recovery code, so hardcoding it here would publish it to
@@ -1788,7 +1801,7 @@ function bulletDmg(){return DMG*upDmg;}
 function pct(m){return Math.round((m-1)*100);}
 
 /* ================= waves ================= */
-var VERSION='V3.53';
+var VERSION='V3.54';
 var MAXWAVE=100;
 /* Difficulty is carried by HP, speed, concurrency and spawn rate rather than
    by ever-longer waves, so a late wave is savage but still finishes. */
@@ -2182,12 +2195,48 @@ function musVol(){return vmul()*(onMusic?sndMusic:0);}
    an old save so it loads cleanly, and nothing plays through them now. */
 function sfxVol(){return onSfx?sndSfx:0;}
 function shotVol(){return vmul()*sfxVol();}
+/* V3.54: a phone call on an iPhone puts the audio into a state of its own,
+   'interrupted' - not 'suspended' - and this only ever woke a suspended
+   one, so after a call the game could stay silent for good. Now anything
+   that is not running and not closed is asked to resume. */
 function ac(){
   if(!AC){try{AC=new (window.AudioContext||window.webkitAudioContext)();}catch(e){AC=null;}}
-  if(AC&&AC.state==='suspended'){
+  if(AC&&AC.state!=='running'&&AC.state!=='closed'){
     try{var p=AC.resume();if(p&&p.catch)p.catch(function(){});}catch(e){}}
   return AC;
 }
+/* And when a plain resume does not take - WebKit has been known to leave a
+   context stuck after an interruption - coming back to the page and every
+   touch give it a suspend-then-resume, the workaround WebKit's own bug
+   reports use. If it is still not running at the next touch after that, it
+   is replaced: a new context, made inside that touch so the phone lets it
+   play. Every bus and buffer is rebuilt on whatever context is current the
+   next time a sound asks for it, so only the music has to be restarted. */
+var acFailT=0,acRenews=0;
+function acWake(touch){
+  var c=AC;
+  if(!c||c.state==='closed')return;
+  if(c.state==='running'){acFailT=0;return;}
+  var now=performance.now();
+  if(touch&&acFailT&&now-acFailT>700){acRenew();return;}
+  if(!acFailT)acFailT=now;
+  try{var p=c.resume();if(p&&p.catch)p.catch(function(){});}catch(e){}
+  setTimeout(function(){
+    if(AC!==c||c.state==='running')return;
+    try{var q=c.suspend();if(q&&q.catch)q.catch(function(){});}catch(e){}
+    setTimeout(function(){if(AC===c){try{var r=c.resume();if(r&&r.catch)r.catch(function(){});}catch(e){}}},200);
+  },250);
+}
+function acRenew(){
+  var old=AC,mode=MUS.playing?MUS.mode:'';
+  if(MUS.timer){clearInterval(MUS.timer);MUS.timer=null;}
+  MUS.playing=false;
+  AC=null;MBUS=null;musicGain=null;lsHum=null;acFailT=0;acRenews++;
+  try{if(old&&old.close){var p=old.close();if(p&&p.catch)p.catch(function(){});}}catch(e){}
+  ac();
+  if(mode)MUS.start(mode);
+}
+try{document.addEventListener('visibilitychange',function(){if(!document.hidden)acWake(false);});}catch(e){}
 function beep(f,dur,vol,type,slide,ch){
   /* The tutorial fast-forwards a real run by 96 frames to get a screenful of
      aliens. That is a second and a half of shooting and spawning arriving in
@@ -3276,6 +3325,10 @@ function musicTick(){
   if(!a||!B||!MUS.playing)return;
   var menu=MUS.mode==='menu',sd=60/(menu?MENU_BPM:MUS.bpm)/4;
   B.dl.delayTime.setTargetAtTime(sd*3,a.currentTime,0.1);
+  /* V3.54: far behind (a stall) or far ahead (a new context's clock starts
+     at nought) - pick the beat up from now rather than firing a backlog or
+     waiting minutes for the clock to catch up */
+  if(MUS.nextT<a.currentTime-0.5||MUS.nextT>a.currentTime+2)MUS.nextT=a.currentTime+0.05;
   while(MUS.nextT<a.currentTime+0.16){
     if(menu)swMenuStep(a,B,MUS.step,MUS.nextT,sd);
     else swStep(a,B,MUS.step,MUS.nextT,sd,MUS.stage);
@@ -3934,7 +3987,7 @@ function drawCustFurniture(al,labAl){
   /* what it is wearing, in its own colours, under it */
   var L=custLook(),R=custShipRect(),th=SHIP_THEMES[L.h],fl=FLAME_THEMES[L.f]||FLAME_THEMES[0],
       ly=R.y+R.h+CUST_K*4+8;   /* the longest flame ends 4 rows down */
-  txt(th.k+' HULL',custShipCX(),ly,th.A,true);
+  txt(hullName(th)+' HULL',custShipCX(),ly,th.A,true);
   txt(fl.k+' FLAME',custShipCX(),ly+11,fl.O,true);
   ctx.globalAlpha=al;
   txtBig('SPACESHIP',bcx,ct,'#ffe066',2);
@@ -3951,7 +4004,7 @@ function drawCustFurniture(al,labAl){
     /* the engine in the flame you have picked, as your own ship has it */
     ctx.fillStyle=fl2.O;ctx.fillRect(ix+6,r.y+5+14,1,1);ctx.fillRect(ix+8,r.y+5+14,1,1);
     ctx.fillStyle=fl2.Y;ctx.fillRect(ix+7,r.y+5+14,1,1);
-    if(hullOwned(sl[i]))txt(th2.k,r.x+r.w/2,r.y+26,sel?'#ffe066':'#7fb4e8',true);
+    if(hullOwned(sl[i]))txt(hullName(th2),r.x+r.w/2,r.y+26,sel?'#ffe066':'#7fb4e8',true);
     else{ctx.globalAlpha=al*0.8;txtCoinC('',HULL_PRICE[th2.k],r.x+r.w/2,r.y+r.h-10,C_COIN,'#c9a640');ctx.globalAlpha=al;}
   }
   /* The engine's colour, in its own column. Each square shows a flame in
@@ -4209,7 +4262,7 @@ var REPAIR_FRAC=0.3;
 var XP_MAX=1000;
 function modMaxed(id){
   return (id==='xp'&&upXp>=XP_MAX)||(id==='pick'&&upPick>=PCT_FULL)||(id==='thrust'&&upThrust>=PCT_FULL)||
-         (id==='crit'&&upCrit>=PCT_FULL)||(id==='luck'&&upLuck>=LUCK_FULL)||
+         (id==='luck'&&upLuck>=LUCK_FULL)||
          (id==='swift'&&upSwift>0&&SW_BASE*upSwift>=SW_CAP);
 }
 function cardPool(){
@@ -4328,7 +4381,7 @@ function statStep(u,r,val){
     else if(u.id==='thrust')upThrust=Math.min(PCT_FULL,upThrust+raw);
     else if(u.id==='curse')upCurse+=raw;
     else if(u.id==='pierce')upPierce+=raw;
-    else upCrit=Math.min(PCT_FULL,upCrit+raw);
+    else upCrit+=raw;                     /* V3.54: past 100 it is overcrit */
   }
   else if(u.id==='shield')shield=true;
 }
@@ -4894,8 +4947,12 @@ function updateWrecks(dt){
 }
 /* Three parts, drawn evenly from every stat that a step could still raise,
    no repeats - the same rule the deck uses, without the slots. */
+/* V3.54: salvage can be any stat at all - unlocked or not, bought or not,
+   had this run or not. Only one at its ceiling, or one you have turned off
+   on the mods page, is left out. The level-up cards still keep to what you
+   have unlocked and bought. */
 function salvPool(){
-  return UPGRADES.filter(function(u){return !u.off&&u.kind!=='once'&&!modMaxed(u.id)&&!modPoolLocked(u.id);});
+  return UPGRADES.filter(function(u){return !u.off&&u.kind!=='once'&&!modMaxed(u.id)&&!modOff(u.id);});
 }
 function openSalvage(){
   salvChoices=shuffle(salvPool()).slice(0,3).map(function(u){return {u:u,r:SALV_R};});
@@ -4968,7 +5025,7 @@ var ITEMS=[
    art:{pal:{W:'#eef3f8',w:'#9fb0c4',B:'#6fc0ff',b:'#1f5fbf',R:'#ff5a4a',r:'#a8281e',Y:'#fff0a0',O:'#ffb03a',F:'#ff6a1a'},
      rows:['.....Ww.....','....WWww....','....WBBw....','....WbBw....','....WWWw....','...RWWWwr...','..RRWWWwrr..','..Rr.ww.rr..','....YYOF....','....OYOF....','.....OF.....','.....F......']}},
   {id:'laser',     name:'LASER FOCUS',       r:0,
-   txt:'ADDS 5% CRIT CHANCE TO EVERY WEAPON.',more:'EACH ONE YOU OWN: ANOTHER 5%.',
+   txt:'ADDS 5% CRIT CHANCE TO EVERY WEAPON. PAST 100% IT IS OVERCRIT - CRIT DAMAGE.',more:'EACH ONE YOU OWN: ANOTHER 5%.',
    art:{pal:{R:'#ff4040',r:'#a81e1e',G:'#ffe0e0',K:'#c9d1db',k:'#6a7484'},
      rows:['....RRRR....','..RR.KK.RR..','.R...KK...r.','.R........r.','R....rr....r','RKK.rGRr.kkr','RKK.rRRr.kkr','R....rr....r','.R........r.','.R...kk...r.','..rr.kk.rr..','....rrrr....']}},
   {id:'rage',      name:'RAGE ROUNDS',       r:0,
@@ -5195,7 +5252,7 @@ var itemN=itemsZero();
 var ITEM_FX={
   ballistic:function(){upDmg+=0.10;},
   booster:  function(){upThrust=Math.min(PCT_FULL,upThrust+15);},
-  laser:    function(){upCrit=Math.min(PCT_FULL,upCrit+5);},
+  laser:    function(){upCrit+=5;},     /* V3.54: overcrit past 100 */
   rage:     function(){upFire+=0.10;},
   clover:   function(){upLuck=Math.min(LUCK_FULL,upLuck+10);},
   /* the extra hull arrives filled, the same as a hull card's */
@@ -5317,7 +5374,7 @@ function ltStrike(){
   bolts.push({path:path,t:0});if(bolts.length>6)bolts.shift();
   ltN++;sfx.thunder();shake=Math.max(shake,2);
   for(i=0;i<hit.length;i++){a=hit[i];
-    var cr=critRoll(upCrit),hr=applyHit(a,DMG*LT_DMG*upDmg*cmul(cr,upCritD));
+    var cr=critRoll(critC()),hr=applyHit(a,DMG*LT_DMG*upDmg*cmul(cr,critDM()));
     a.fl=0.1;hits++;
     addDmgNum(a.x,a.y+a.t.h/2,hr.dealt>0?hr.dealt:hr.absorbed,cr,a.t.w/2);
     burst(a.x,a.y+a.t.h/2,8,'#bfefff',1.4);burst(a.x,a.y+a.t.h/2,4,'#ffffff',1.0);
@@ -5565,7 +5622,7 @@ function updateMeteors(dt){
       dx=a.x-m.x;dy=a.y+a.t.h/2-m.y;R=m.r+Math.max(a.t.w,a.t.h)*0.42;
       if(dx*dx+dy*dy>R*R)continue;
       m.hit.push(a);mtHits++;
-      cr=critRoll(upCrit);hr=applyHit(a,DMG*MT_DMG*upDmg*cmul(cr,upCritD));
+      cr=critRoll(critC());hr=applyHit(a,DMG*MT_DMG*upDmg*cmul(cr,critDM()));
       a.fl=0.08;hits++;
       addDmgNum(a.x,a.y+a.t.h/2,hr.dealt>0?hr.dealt:hr.absorbed,cr,a.t.w/2);
       burst(m.x,m.y,4+Math.round(m.r/3),'#ff8a2b',1.2);burst(m.x,m.y,3,'#8a7460',1.0);
@@ -6463,7 +6520,6 @@ function itemUseless(it){
   var n=itemN[it.id]||0;
   if(ITEM_CEIL[it.id]&&n>=ITEM_CEIL[it.id])return true;
   if(it.id==='booster')return upThrust>=PCT_FULL;
-  if(it.id==='laser')return upCrit>=PCT_FULL;
   if(it.id==='acoil')return upPick>=PCT_FULL;
   if(it.id==='clover')return upLuck>=LUCK_FULL;
   return false;
@@ -7087,7 +7143,7 @@ function updateEscorts(dt){
     while(e.t<=0){
       bullets.push({x:e.x+Math.cos(e.ang)*5,y:e.y+Math.sin(e.ang)*5,
         vx:Math.cos(e.ang)*BULLET_SPD,vy:Math.sin(e.ang)*BULLET_SPD,w:'esc',
-        d:DMG*ESC_K*upDmg,ttl:0,cc:upCrit,cm:upCritD,pc:0,hit:null});
+        d:DMG*ESC_K*upDmg,ttl:0,cc:critC(),cm:critDM(),pc:0,hit:null});
       e.t+=gap;
     }
   }
@@ -9163,7 +9219,7 @@ function drawShipMark(x,y,k){
   for(r=0;r<rows.length;r++)for(c=0;c<rows[r].length;c++){
     ch=rows[r].charAt(c);
     if(ch==='.')continue;
-    col=(ch==='A')?th.A:(ch==='B')?th.B:(ch==='C')?th.C:PAL[ch];
+    col=(ch==='A')?th.A:(ch==='B')?(th.seam&&seamAt(rows,r,c)?th.seam:th.B):(ch==='C')?th.C:PAL[ch];
     if(!col)continue;
     ctx.fillStyle=col;ctx.fillRect(x+c,y+r,1,1);
   }
@@ -9728,7 +9784,7 @@ function acSubmit(){
     if(d&&d.ok){
       if(mode==='signin'||mode==='create'){
         setAcct(d.token,d.me||{});
-        acDoneWith(['SIGNED IN AS '+acct.name].concat(acct.hull?[acct.hull+' HULL UNLOCKED']:[]));
+        acDoneWith(['SIGNED IN AS '+acct.name].concat(acct.hull?[hullNameK(acct.hull)+' HULL UNLOCKED']:[]));
         lbLoad();
       }else if(mode==='chpass')acDoneWith(['PASSWORD CHANGED','ANY OTHER DEVICE IS SIGNED OUT']);
       else if(mode==='rename'){setAcct(acct.token,d.me||{});acDoneWith(['YOU ARE NOW '+acct.name,'SIGN IN WITH THE NEW NAME']);lbLoad();}
@@ -9935,6 +9991,7 @@ try{
     });
 }catch(e){}
 window.addEventListener('keydown',function(e){
+  try{acWake(true);}catch(er){}                       /* V3.54 */
   if(introT>0){e.preventDefault();introSkip();return;}   /* V3.19: any key skips the card */
   /* A and D steer the ship, so the game used to swallow them before the name
      field ever saw them: typing an A did nothing. While the field is up the
@@ -10203,7 +10260,7 @@ function wupDetail(id,k,r){
   if(k==='fire'&&id==='gas')return gsGap().toFixed(2)+'S \u2192 '+gsGap(v/100).toFixed(2)+'S';
   if(k==='fire')return pctTxt(wFire(id))+' \u2192 '+pctTxt(wFire(id)+v/100);
   if(k==='dmg')return wDmg(id).toFixed(2)+'x \u2192 '+(wDmg(id)+v/100).toFixed(2)+'x';
-  if(k==='crit')return wCrit(id)+'% \u2192 '+Math.min(PCT_FULL,wCrit(id)+v)+'%';
+  if(k==='crit')return critStep(upCrit+wS(id).crit,v);
   if(k==='critd')return wCritD(id).toFixed(2)+'x \u2192 '+(wCritD(id)+v/100).toFixed(2)+'x';
   if(k==='size')return sizePct(wSizeRaw(id))+' \u2192 '+sizePct(wSizeRaw(id)+v/100);
   if(k==='dur')return wDur(id).toFixed(2)+'x \u2192 '+(wDur(id)+v/100).toFixed(2)+'x';
@@ -10218,8 +10275,8 @@ function cardDetail(c){
   if(u.id==='fire')return pctTxt(upFire)+' \u2192 '+pctTxt(upFire+v/100);
   if(u.id==='dmg') return upDmg.toFixed(2)+'x \u2192 '+(upDmg+v/100).toFixed(2)+'x';
   if(u.id==='luck')return upLuck+'% \u2192 '+Math.min(LUCK_FULL,upLuck+v)+'%';
-  if(u.id==='crit')return upCrit+'% \u2192 '+Math.min(PCT_FULL,upCrit+v)+'%';
-  if(u.id==='critd')return upCritD.toFixed(2)+'x \u2192 '+(upCritD+v/100).toFixed(2)+'x';
+  if(u.id==='crit')return critStep(upCrit,v);
+  if(u.id==='critd')return critDM().toFixed(2)+'x \u2192 '+(critDM()+v/100).toFixed(2)+'x';
   if(u.id==='xp')   return upXp.toFixed(2)+'x \u2192 '+Math.min(XP_MAX,upXp+v/100).toFixed(2)+'x';
   if(u.id==='pick')return upPick+'% \u2192 '+Math.min(PCT_FULL,upPick+v)+'%';
   if(u.id==='thrust'){
@@ -10334,7 +10391,7 @@ function drawStick(){
   ctx.globalAlpha=a;
 }
 function down(e){
-  e.preventDefault();ac();
+  e.preventDefault();ac();acWake(true);              /* V3.54: a stuck one gets woken, or replaced */
   /* V3.18: preventDefault stops the browser moving keyboard focus to what
      was clicked - and when the game sits in a frame on someone else's page,
      as on itch.io, that means a click never gives the keys back once the
@@ -11380,8 +11437,20 @@ function wS(id){return wst[id]||(wst[id]=wstBlank());}
 /* what each gun actually fires with: the mods, plus its own upgrades */
 function wFire(id){return upFire+wS(id).fire;}
 function wDmg(id){return upDmg+wS(id).dmg;}
+/* V3.54: OVERCRIT. Crit chance keeps climbing past 100% now. A hit can
+   only crit once, so the part over 100 is overcrit - and every 1% of it is
+   +1% crit damage (+0.01x). Worked out per gun from that gun's own crit,
+   the mod and its own upgrades together. */
+function overcrit(c){return Math.max(0,c-PCT_FULL);}
+/* a crit card's line: up to 100 as a chance, past it as overcrit */
+function critStep(c0,v){var c1=c0+v;
+  if(c0>=PCT_FULL)return 'OVERCRIT '+overcrit(c0)+'% \u2192 '+overcrit(c1)+'%';
+  if(c1>PCT_FULL)return c0+'% \u2192 100% +'+overcrit(c1)+'% OVER';
+  return c0+'% \u2192 '+c1+'%';}
+function critC(){return Math.min(PCT_FULL,upCrit);}
+function critDM(){return upCritD+overcrit(upCrit)/100;}
 function wCrit(id){return Math.min(PCT_FULL,upCrit+wS(id).crit);}
-function wCritD(id){return upCritD+wS(id).critd;}
+function wCritD(id){return upCritD+wS(id).critd+overcrit(upCrit+wS(id).crit)/100;}
 /* SIZE and DURATION for one gun: the ship's own, plus that gun's cards */
 function wSizeRaw(id){return upSize+wS(id).size;}
 function wSize(id){return Math.sqrt(wSizeRaw(id));}
@@ -11416,7 +11485,6 @@ function wStats(id){
     if(k==='pierce'&&noPierce(id))continue;
     if(k==='size'&&!WSIZE_ON[id])continue;
     if(k==='dur'&&!WDUR_ON[id])continue;
-    if(k==='crit'&&wCrit(id)>=PCT_FULL)continue;
     o.push(k);}
   return o;
 }
@@ -14471,8 +14539,8 @@ function statList(){
           ['SWIFTNESS',      upSwift>0?swPct(upSwift)+' DODGE':'NONE', C_SWIFT, upSwift>0],
           ['FIRE RATE',      pctTxt(upFire),                C_FIRE,  upFire>1],
           ['DAMAGE',         upDmg.toFixed(2)+'x',          C_DMG,   upDmg>1],
-          ['CRITICAL CHANCE',upCrit+'%',                    C_CRIT,  upCrit>0],
-          ['CRITICAL DAMAGE',upCritD.toFixed(2)+'x',        C_CRITD, upCritD>1.1],
+          ['CRITICAL CHANCE',upCrit>PCT_FULL?'100% +'+overcrit(upCrit)+'% OVER':upCrit+'%', C_CRIT,  upCrit>0],
+          ['CRITICAL DAMAGE',critDM().toFixed(2)+'x',       C_CRITD, critDM()>1.1],
           /* the mod's count, the same on every gun but the missiles; each
              gun's own pierce on top is on its pane, under the mouse */
           ['PIERCE',         String(upPierce),              C_PIERCE,upPierce>0],
@@ -14663,8 +14731,8 @@ function modValue(id){
   if(id==='fire')return pctTxt(upFire);
   if(id==='dmg')return upDmg.toFixed(2)+'X';
   if(id==='luck')return upLuck+'%';
-  if(id==='crit')return upCrit+'%';
-  if(id==='critd')return upCritD.toFixed(2)+'X';
+  if(id==='crit')return upCrit>PCT_FULL?'100%+'+overcrit(upCrit):upCrit+'%';   /* V3.54 */
+  if(id==='critd')return critDM().toFixed(2)+'X';                  /* V3.54: overcrit included */
   if(id==='xp')return upXp.toFixed(2)+'X';
   if(id==='pick')return upPick+'%';
   if(id==='thrust')return upThrust+'%';
@@ -15053,7 +15121,7 @@ var IC_POWER=['....#....','.#..#..#.','#...#...#','#...#...#','#.......#',
    which is the one place in the game you can read the whole ladder. */
 var unlkTab=0;
 var MOD_LINE={fire:'EVERY WEAPON FIRES FASTER',dmg:'EVERY HIT FROM EVERY WEAPON',
-  luck:'RARER CARDS COME UP MORE OFTEN',crit:'A CHANCE FOR ANY HIT TO CRIT',
+  luck:'RARER CARDS COME UP MORE OFTEN',crit:'A CHANCE FOR ANY HIT TO CRIT. PAST 100% IT IS OVERCRIT: EACH 1% OVER IS +1% CRIT DAMAGE',
   critd:'HOW HARD A CRITICAL HIT LANDS',xp:'MORE XP FROM EVERY GEM',
   pick:'GEMS PULLED IN FROM FURTHER',thrust:'A HIGHER TOP SPEED',
   hull:'MORE HULL, AND IT ARRIVES REPAIRED',field:'A FORCE FIELD OVER THE HULL',
@@ -17940,7 +18008,7 @@ function render(){
   }
   if(state===OVER||state===WIN){
     var build='FIRE '+pctTxt(upFire)+'   '+upDmg.toFixed(2)+'x  LUCK '+upLuck+'%'+
-              '   CRIT '+upCrit+'% x'+upCritD.toFixed(2);
+              '   CRIT '+critC()+'% x'+critDM().toFixed(2);
     /* The four the open field added, and only the ones a card was actually
        put into: on a run that took none of them this would be a line of
        zeroes under a line that already reads as a summary. */
