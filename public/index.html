@@ -1802,7 +1802,7 @@ function bulletDmg(){return DMG*upDmg;}
 function pct(m){return Math.round((m-1)*100);}
 
 /* ================= waves ================= */
-var VERSION='V3.55';
+var VERSION='V3.56';
 var MAXWAVE=100;
 /* Difficulty is carried by HP, speed, concurrency and spawn rate rather than
    by ever-longer waves, so a late wave is savage but still finishes. */
@@ -3731,26 +3731,73 @@ var gems=[],gemsSeen=0,gemsGot=0;
    that is now 50 is exactly the constant someone reaches for by mistake. */
 var GEM_PULL=400,GEM_PICK=9;
 function dropGem(x,y,n){gems.push({x:x,y:y,v:n,t:0,c:1});gemsSeen++;}
+/* V3.56: a drop worth more than GEM_MAX comes out as several crystals -
+   as many full golds as fit, then one for what is left: 250 is a gold and a
+   blue, 500 two golds and a pink. Spread in a small ring round the spot so
+   each one shows. Far-off crystals fold together by the same rule (packGems). */
+var GEM_MAX=200;
+function dropXp(x,y,v){
+  var parts=[],i,n,a;
+  while(v>GEM_MAX){parts.push(GEM_MAX);v-=GEM_MAX;}
+  if(v>0)parts.push(v);
+  n=parts.length;
+  if(n===1){dropGem(x,y,parts[0]);return;}
+  for(i=0;i<n;i++){a=i/n*Math.PI*2-Math.PI/2;dropGem(x+Math.cos(a)*7,y+Math.sin(a)*7,parts[i]);}
+}
 /* Gems are never thrown away. They used to be deleted the moment you were
    about 800 m from them, so a field you cleared and came back to was empty,
    the ATTRACTION DEVICE could only pull in what was near you, and every gem
    lost that way sat in SALVAGE as a miss you could never make up.
    Keeping them all is a lot of gems - a 30-minute run drops around 30,000 -
    so once there are more than GEM_PACK_AT, the ones well off screen are
-   folded together, one pile per GEM_CELL square, carrying the XP and the
-   count of every gem in it. Nothing is lost: a pile pays out exactly what
-   its gems would have, and counts as all of them in SALVAGE. */
+   folded together, one GEM_CELL square at a time, carrying the XP and the
+   count of every gem in it. Nothing is lost: what they turn into pays out
+   exactly what they would have, and counts as all of them in SALVAGE.
+   V3.56: they fold into the fewest crystals the 200 rule allows, not into
+   one pile - the square's total comes out as full 200 golds and one for
+   what is left (three 90 pinks: a 200 gold and a 70 pink), clustered round
+   the square's middle and kept inside it, so the next pass finds the same
+   square already as few as it can be and leaves it alone. */
 var GEM_PACK_AT=300,GEM_CELL=128,gemPackT=0,gemSndT=-1;
+function gemC(g){return g.c==null?1:g.c;}
+/* Cheap when there is nothing new: a crystal that has been through a pass is
+   marked pk, and a square is only folded again when something new has
+   drifted out into it. Cells are keyed by number in a Map - building a
+   string per crystal every second was most of the cost. */
 function packGems(){
-  var cells={},keep=[],R=cullR(),i,g,k,h;
-  for(i=0;i<gems.length;i++){
-    g=gems[i];
-    if(g.vac||Math.hypot(g.x-ship.x,g.y-ship.y)<=R){keep.push(g);continue;}
-    k=Math.floor(g.x/GEM_CELL)+','+Math.floor(g.y/GEM_CELL);
-    h=cells[k];
-    if(h){h.v+=g.v;h.c=(h.c||1)+(g.c||1);}
-    else{cells[k]=g;keep.push(g);}
+  var R=cullR(),R2=R*R,sx=ship.x,sy=ship.y,n0=gems.length,i,g,dx,dy,k,
+      far,dirty,anyNew=false;
+  /* first, is anything new out there at all - most passes there is not */
+  for(i=0;i<n0;i++){g=gems[i];if(g.pk||g.vac)continue;
+    dx=g.x-sx;dy=g.y-sy;if(dx*dx+dy*dy>R2){anyNew=true;break;}}
+  if(!anyNew)return;
+  far=new Array(n0);dirty=new Map();
+  for(i=0;i<n0;i++){g=gems[i];far[i]=-1;
+    if(g.vac)continue;
+    dx=g.x-sx;dy=g.y-sy;if(dx*dx+dy*dy<=R2)continue;
+    k=(Math.floor(g.x/GEM_CELL)+1024)*4096+(Math.floor(g.y/GEM_CELL)+1024);
+    far[i]=k;if(!g.pk)dirty.set(k,null);
   }
+  var keep=[],h,K,n,j,v,left,cl,cc,sc,r,a,ox,oy;
+  for(i=0;i<n0;i++){g=gems[i];k=far[i];
+    if(k<0||!dirty.has(k)){keep.push(g);continue;}
+    h=dirty.get(k);
+    if(!h){h={g:[],v:0,c:0,cx:Math.floor(k/4096)-1024,cy:(k%4096)-1024};dirty.set(k,h);}
+    h.g.push(g);h.v+=g.v;h.c+=gemC(g);
+  }
+  dirty.forEach(function(h){
+    n=Math.ceil(h.v/GEM_MAX);
+    if(h.g.length<=n){for(j=0;j<h.g.length;j++){h.g[j].pk=1;keep.push(h.g[j]);}return;}
+    ox=(h.cx+0.5)*GEM_CELL;oy=(h.cy+0.5)*GEM_CELL;
+    sc=Math.min(7,(GEM_CELL/2-8)/Math.sqrt(n));     /* the whole cluster stays in its square */
+    left=h.v;cl=h.c;
+    for(j=0;j<n;j++){
+      v=Math.min(GEM_MAX,left);left-=v;
+      cc=(j<n-1)?Math.max(1,Math.floor(h.c/n)):Math.max(1,cl);cl-=cc;
+      r=sc*Math.sqrt(j);a=j*2.39996;
+      keep.push({x:ox+Math.cos(a)*r,y:oy+Math.sin(a)*r,v:v,t:Math.random()*6,c:cc,pk:1});
+    }
+  });
   gems=keep;
 }
 /* SALVAGE counts a gem the ATTRACTION DEVICE has already claimed as got: it
@@ -3759,16 +3806,16 @@ function packGems(){
 function salvShown(){
   if(!gemsSeen)return '-';
   var got=gemsGot,i;
-  for(i=0;i<gems.length;i++)if(gems[i].vac)got+=gems[i].c||1;
+  for(i=0;i<gems.length;i++)if(gems[i].vac)got+=gemC(gems[i]);
   return Math.round(Math.min(1,got/gemsSeen)*100)+'%';
 }
 /* insanity pays half its push again on every gem */
 function killReward(n,x,y){
-  var v=Math.round(n*(1+0.5*curse()));dropGem(x,y,v);
+  var v=Math.round(n*(1+0.5*curse()));dropXp(x,y,v);
   /* QUICK LEARNER: a second shard of the same worth, a step to one side so
      you see two come out */
   if((itemN.qlearn||0)>0&&Math.random()<Math.min(1,0.10*itemN.qlearn)){
-    var an=Math.random()*Math.PI*2;dropGem(x+Math.cos(an)*7,y+Math.sin(an)*7,v);qlN++;}
+    var an=Math.random()*Math.PI*2;dropXp(x+Math.cos(an)*14,y+Math.sin(an)*14,v);qlN++;}
 }
 /* setPage: 0 main, 1 ship colour, 2 sound */
 var SET_ROW_H=26, SET_ROW_GAP=9;
@@ -8679,11 +8726,11 @@ function addDmgNum(cx,cy,v,crit,halfW){
 }
 /* Small, bright, and coloured by what it is worth, so a brute's drop reads
    as worth crossing the field for and a scout's does not. */
-/* V2.200: green, blue, pink, gold from least to most. The bands sit on the
-   aliens: scouts and mites green, drones blue, brutes and the mid-size ones
-   pink, colossi, bosses and packed piles gold. */
-var GEM_GREEN='#4dff6a',GEM_BLUE='#4da6ff',GEM_PINK='#ff9ddb',GEM_GOLD='#ffd34d';
-function gemCol(v){return v>=100?GEM_GOLD:(v>=50?GEM_PINK:(v>=20?GEM_BLUE:GEM_GREEN));}
+/* V3.56: white 1-25, blue 26-50, pink 51-100, gold 101-200. No crystal is
+   dropped worth more than 200 (see dropXp). The body of a white one is a
+   touch off pure white so its white glint still shows. */
+var GEM_WHITE='#dfe8f4',GEM_BLUE='#4da6ff',GEM_PINK='#ff9ddb',GEM_GOLD='#ffd34d';
+function gemCol(v){return v>100?GEM_GOLD:(v>50?GEM_PINK:(v>25?GEM_BLUE:GEM_WHITE));}
 function drawGems(){
   var i,g,gx,gy,bob,c;
   for(i=0;i<gems.length;i++){
@@ -12921,7 +12968,7 @@ function update(dt){
       gm.x+=(gdx/gd)*pull*dt;gm.y+=(gdy/gd)*pull*dt;
     }
     if(gd<GEM_PICK){
-      addXp(gm.v);gemsGot+=gm.c||1;gems.splice(gi,1);
+      addXp(gm.v);gemsGot+=gemC(gm);gems[gi]=gems[gems.length-1];gems.pop();   /* V3.56: O(1); the loop runs backwards */
       /* An attractor pull late in a run lands thousands of piles in a few
          seconds. A sound and three sparks for every one of them took the
          frame from 16 ms to about 2 s, so pickups share one sound per 50 ms
@@ -18393,7 +18440,7 @@ window.__E={
     fx:gravFx.length,txt:surgeTxt.map(function(t){return t.s;}),hot:hullHot(),fire:fireMul(),atk:atkMul(),boost:boostMul()};},
   dropSurgeAt:function(id,dx,dy){dropSurge(id,ship.x+dx,ship.y+dy);return surges.length;},
   giveSurge:function(id){gainSurge(id);return JSON.parse(JSON.stringify(sT));},
-  gemSum:function(){var v=0,c=0,i;for(i=0;i<gems.length;i++){v+=gems[i].v;c+=gems[i].c||1;}return {n:gems.length,v:v,c:c,seen:gemsSeen,got:gemsGot,salv:salvShown()};},
+  gemSum:function(){var v=0,c=0,i;for(i=0;i<gems.length;i++){v+=gems[i].v;c+=gemC(gems[i]);}return {n:gems.length,v:v,c:c,seen:gemsSeen,got:gemsGot,salv:salvShown()};},
   gemInfo:function(){var far=0,i;for(i=0;i<gems.length;i++)if(Math.hypot(gems[i].x-ship.x,gems[i].y-ship.y)>pickR())far++;
     return {n:gems.length,far:far,pickR:pickR(),xp:xp,lvl:level};},
   dropGemAt:function(dx,dy,v){dropGem(ship.x+dx,ship.y+dy,v);return gems.length;},
