@@ -1802,7 +1802,7 @@ function bulletDmg(){return DMG*upDmg;}
 function pct(m){return Math.round((m-1)*100);}
 
 /* ================= waves ================= */
-var VERSION='V3.56';
+var VERSION='V3.57';
 var MAXWAVE=100;
 /* Difficulty is carried by HP, speed, concurrency and spawn rate rather than
    by ever-longer waves, so a late wave is savage but still finishes. */
@@ -5021,7 +5021,7 @@ function salvValue(u){
    a salvaged field is a field a little better than a fitted one. */
 function salvageGrant(u){
   var v=salvValue(u);
-  ups.push({s:'SALVAGED '+u.name+' ',p:'+'+v+upUnit(u.id),col:upColour(u.id),
+  ups.push({s:'SALVAGED '+modTitle(u)+' ',p:'+'+v+upUnit(u.id),col:modCol(u),
             r:-1,salv:u.name,life:UP_LIFE,max:UP_LIFE});
   if(ups.length>10)ups.shift();
   if(u.id==='field'){upField=fieldNext(v/100);sh=shMax();return;}
@@ -7775,8 +7775,8 @@ function drawSalvPlate(rc0,c,i,ce){
                  rc.y+Math.round(rc.h*0.30+plateN(i,3,7)*rc.h*0.2)+(k>>1),1,1);
   }
   /* the writing: what it is, what it adds, where it takes you */
-  var u=c.u,col=upColour(u.id),v='+'+salvValue(u)+upUnit(u.id);
-  txt(u.name,rc.x+15,rc.y+10,col);
+  var u=c.u,col=modCol(u),v='+'+salvValue(u)+upUnit(u.id);
+  txt(modTitle(u),rc.x+15,rc.y+10,col);
   txt(v,rc.x+rc.w-32,rc.y+10,S.txt,true);
   ctx.fillStyle=col;ctx.fillRect(rc.x+15,rc.y+21,6,2);
   txt(salvDetail(u),rc.x+15,rc.y+30,S.hi);
@@ -8594,8 +8594,8 @@ function upPop(u,r,k){
   else if(u.id==='field'&&upField<=0)label='FORCE FIELD MOD';
   else if(u.id==='frame'&&upFrame<=0)label='DEFENSIVE FRAME MOD';
   else if(u.id==='swift'&&upSwift<=0)label='SWIFTNESS MOD';
-  else{label=u.name+' MOD ';pct='+'+u.vals[r]+upUnit(u.id);}
-  ups.push({s:label,p:pct,col:upColour(u.id),r:r,life:UP_LIFE,max:UP_LIFE});
+  else{label=modTitle(u)+' MOD ';pct='+'+u.vals[r]+upUnit(u.id);}
+  ups.push({s:label,p:pct,col:modCol(u),r:r,life:UP_LIFE,max:UP_LIFE});
   if(ups.length>10)ups.shift();     /* a long ladder would run off the top */
 }
 /* How much room a label would have at this spot: the distance to the nearest
@@ -10308,7 +10308,7 @@ function wupDetail(id,k,r){
   if(k==='fire'&&id==='gas')return gsGap().toFixed(2)+'S \u2192 '+gsGap(v/100).toFixed(2)+'S';
   if(k==='fire')return pctTxt(wFire(id))+' \u2192 '+pctTxt(wFire(id)+v/100);
   if(k==='dmg')return wDmg(id).toFixed(2)+'x \u2192 '+(wDmg(id)+v/100).toFixed(2)+'x';
-  if(k==='crit')return critStep(upCrit+wS(id).crit,v);
+  if(k==='crit')return wOver(id)?critOverTxt(wCritD(id),v):critStep(upCrit+wS(id).crit,v);
   if(k==='critd')return wCritD(id).toFixed(2)+'x \u2192 '+(wCritD(id)+v/100).toFixed(2)+'x';
   if(k==='size')return sizePct(wSizeRaw(id))+' \u2192 '+sizePct(wSizeRaw(id)+v/100);
   if(k==='dur')return wDur(id).toFixed(2)+'x \u2192 '+(wDur(id)+v/100).toFixed(2)+'x';
@@ -10323,7 +10323,7 @@ function cardDetail(c){
   if(u.id==='fire')return pctTxt(upFire)+' \u2192 '+pctTxt(upFire+v/100);
   if(u.id==='dmg') return upDmg.toFixed(2)+'x \u2192 '+(upDmg+v/100).toFixed(2)+'x';
   if(u.id==='luck')return upLuck+'% \u2192 '+Math.min(LUCK_FULL,upLuck+v)+'%';
-  if(u.id==='crit')return critStep(upCrit,v);
+  if(u.id==='crit')return modOver()?critOverTxt(critDM(),v):critStep(upCrit,v);
   if(u.id==='critd')return critDM().toFixed(2)+'x \u2192 '+(critDM()+v/100).toFixed(2)+'x';
   if(u.id==='xp')   return upXp.toFixed(2)+'x \u2192 '+Math.min(XP_MAX,upXp+v/100).toFixed(2)+'x';
   if(u.id==='pick')return upPick+'% \u2192 '+Math.min(PCT_FULL,upPick+v)+'%';
@@ -11491,10 +11491,18 @@ function wDmg(id){return upDmg+wS(id).dmg;}
    the mod and its own upgrades together. */
 function overcrit(c){return Math.max(0,c-PCT_FULL);}
 /* a crit card's line: up to 100 as a chance, past it as overcrit */
-function critStep(c0,v){var c1=c0+v;
-  if(c0>=PCT_FULL)return 'OVERCRIT '+overcrit(c0)+'% \u2192 '+overcrit(c1)+'%';
-  if(c1>PCT_FULL)return c0+'% \u2192 100% +'+overcrit(c1)+'% OVER';
-  return c0+'% \u2192 '+c1+'%';}
+/* V3.57: a crit card that crosses 100 reads only up to 100% - the part over
+   goes on quietly in the background. Once the chance is ALREADY at 100% or
+   more, the card is an OVERCRIT card instead: named OVERCRIT, and what it
+   shows is the crit damage it adds (critOverTxt). */
+function critStep(c0,v){return c0+'% \u2192 '+Math.min(PCT_FULL,c0+v)+'%';}
+function modOver(){return upCrit>=PCT_FULL;}
+function wOver(id){return upCrit+wS(id).crit>=PCT_FULL;}
+function critOverTxt(d0,v){return d0.toFixed(2)+'x \u2192 '+(d0+v/100).toFixed(2)+'x';}
+/* the mod's name and colour as a card, a plate or a popup shows it */
+function modTitle(u){return (u.id==='crit'&&modOver())?'OVERCRIT':u.name;}
+function modCol(u){return (u.id==='crit'&&modOver())?C_CRITD:upColour(u.id);}
+function wupCol(id,k){return (k==='crit'&&wOver(id))?C_CRITD:upColour(k);}
 function critC(){return Math.min(PCT_FULL,upCrit);}
 function critDM(){return upCritD+overcrit(upCrit)/100;}
 function wCrit(id){return Math.min(PCT_FULL,upCrit+wS(id).crit);}
@@ -11514,6 +11522,7 @@ function noPierce(id){return id==='missile'||id==='laser'||id==='pillar'||id==='
    TOXIC GAS - fire rate shortens the time between clouds. */
 var PL_ADD=[1,2,3,4];
 function wupName(id,k){
+  if(k==='crit'&&wOver(id))return 'OVERCRIT';                 /* V3.57 */
   if(k==='fire'&&id==='pillar')return 'COUNT';
   if(k==='fire'&&id==='laser')return 'COOLDOWN';
   if(k==='fire'&&id==='gas')return 'RELEASE';
@@ -15101,8 +15110,8 @@ function drawCardFace(rc0,c,i,ce){
     for(q=0;q<rows2.length;q++)aw=Math.max(aw,txtW(wupAdd(c.u.wid,rows2[q],c.r)));
     for(q=0;q<rows2.length;q++){
       yy=tri?rc.y+17+q*11:rc.y+21+q*12;
-      ctx.fillStyle=upColour(rows2[q]);ctx.fillRect(rc.x+15,yy+2,3,3);
-      txt(wupName(c.u.wid,rows2[q]),rc.x+22,yy,upColour(rows2[q]));
+      ctx.fillStyle=wupCol(c.u.wid,rows2[q]);ctx.fillRect(rc.x+15,yy+2,3,3);
+      txt(wupName(c.u.wid,rows2[q]),rc.x+22,yy,wupCol(c.u.wid,rows2[q]));
       vx=rc.x+22+txtW('CRIT DAMAGE')+6;
       txt(wupAdd(c.u.wid,rows2[q],c.r),vx,yy,R.col);
       txt(wupDetail(c.u.wid,rows2[q],c.r),vx+aw+8,yy,'#9fd8ff');
@@ -15115,13 +15124,13 @@ function drawCardFace(rc0,c,i,ce){
     txt(wupName(c.u.wid,c.s),rc.x+15+txtW(wn),rc.y+10,'#ffffff');
     txt(wupAdd(c.u.wid,c.s,c.r),rc.x+rc.w-32,rc.y+10,R.col,true);
     ctx.fillStyle=wc;ctx.fillRect(rc.x+15,rc.y+21,14,2);
-    ctx.fillStyle=upColour(c.s);ctx.fillRect(rc.x+31,rc.y+21,6,2);
+    ctx.fillStyle=wupCol(c.u.wid,c.s);ctx.fillRect(rc.x+31,rc.y+21,6,2);
     txt(cardDetail(c),rc.x+15,rc.y+30,'#9fd8ff');
     return;
   }
   var isW=c.u.kind==='weapon',isF=c.u.kind==='filler',
-      head0=isW||isF?c.u.name:(c.u.name+' MOD'),
-      tagC=isW?WEAPONS[c.u.wid].col:(isF?C_HULL:upColour(c.u.id));
+      head0=isW||isF?c.u.name:(modTitle(c.u)+' MOD'),
+      tagC=isW?WEAPONS[c.u.wid].col:(isF?C_HULL:modCol(c.u));
   txt(head0,rc.x+15,rc.y+10,'#ffffff');
   if(isInstall(c.u))txt('INSTALL',rc.x+rc.w-32,rc.y+10,R.col,true);
   else if(!isF&&c.u.kind!=='once')
