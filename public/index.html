@@ -1802,7 +1802,7 @@ function bulletDmg(){return DMG*upDmg;}
 function pct(m){return Math.round((m-1)*100);}
 
 /* ================= waves ================= */
-var VERSION='V3.58';
+var VERSION='V3.59';
 var MAXWAVE=100;
 /* Difficulty is carried by HP, speed, concurrency and spawn rate rather than
    by ever-longer waves, so a late wave is savage but still finishes. */
@@ -8391,7 +8391,7 @@ function bruteSpawnY(t,sy0){
    in under half a second - you saw where things died, never where they
    were. Every alien's speed multiplier now stops at SPD_MUL_MAX, which puts
    the fastest kind (the mite, at full stretch) at about 240 px/s: still
-   under the ship at full thrust, so a maxed thruster can always get away.
+   under the ship at full thrust. (V3.59: until Volatility - see VOL_PACE.)
    The kinds keep their differences - a mite is still 1.7x a scout - because
    it is the multiplier that is capped, not the speed.
    Whatever is cut off comes back as health, one for one: an alien that
@@ -8402,6 +8402,19 @@ function bruteSpawnY(t,sy0){
    mite at any depth, that is what they are for - so they just get capped. */
 var SPD_MUL_MAX=3.0;
 function spdOver(m){return m>SPD_MUL_MAX?m/SPD_MUL_MAX:1;}
+/* V3.59: VOLATILITY PACE. The cap above kept every alien under a maxed
+   ship for good, so deep in Volatility - outscaled, nothing dying - a
+   player could fly in circles for ever. Now, from the moment Volatility
+   opens, every alien that arrives is faster by VOL_PACE of its speed for
+   each minute it has been open, on top of everything above, up to ALIEN_TOP:
+   10% over a ship at full thrust. Ten minutes in, a CINDER outruns a maxed
+   ship; EMBERS and FLURRIES before that, the heavies after, bosses last -
+   each kind keeps its place. This part is speed only: what the ceiling cuts
+   off is not turned into health, so Volatility's toughness is untouched. */
+var VOL_PACE=0.22,ALIEN_TOP=THRUST_MAX*1.10;
+function volMins(){var d=insDepth(wi+1);return d>0?(d-1)*STEP_SECS/60:0;}
+function volPace(){return 1+VOL_PACE*volMins();}
+function alienSpd(s){return Math.min(ALIEN_TOP,s*volPace());}
 function newAlien(t,x,y,spd,afx,over){
   var k=(over>1&&!t.flat)?over:1;
   var hp=hpOf(t)*k,sh0=((t.shield?t.shield*curw.hp*curseMul():0)+afx.sh)*k;
@@ -8433,7 +8446,7 @@ function spawnAlien(force){
      alien that has not reached the playfield yet is completely behind the bar,
      so there is nothing to see and nothing to shoot until it emerges. */
   var afx=rollAffixes(t),sm=curw.spd*afx.swift*(1+0.35*curse()),
-      spd=t.spd*Math.min(SPD_MUL_MAX,sm);
+      spd=alienSpd(t.spd*Math.min(SPD_MUL_MAX,sm));      /* V3.59: Volatility's pace */
   queue.splice(qi,1);
   /* There are no lanes and no top of the screen. They come in just beyond
      the edge of what you can see, anywhere around you, weighted by how long
@@ -10792,7 +10805,7 @@ function killAlien(a,i){
     for(n=0;n<nsp;n++){
       sx=a.x+(n===0?-a.t.w*0.28:a.t.w*0.28);
       aliens.push({t:mt,x:sx,y:a.y+Math.round(a.t.h/2-mt.h/2),hp:mhp,max:mhp,
-        fl:0,spd:mt.spd*Math.min(SPD_MUL_MAX,curw.spd),base:mt.spd*Math.min(SPD_MUL_MAX,curw.spd),sh:0,shmax:0,
+        fl:0,spd:alienSpd(mt.spd*Math.min(SPD_MUL_MAX,curw.spd)),base:alienSpd(mt.spd*Math.min(SPD_MUL_MAX,curw.spd)),sh:0,shmax:0,
         quiet:0,ph:0,solid:true});
     }
     burst(a.x,cy,14,a.t.col,1.5);
