@@ -1802,7 +1802,7 @@ function bulletDmg(){return DMG*upDmg;}
 function pct(m){return Math.round((m-1)*100);}
 
 /* ================= waves ================= */
-var VERSION='V3.57';
+var VERSION='V3.58';
 var MAXWAVE=100;
 /* Difficulty is carried by HP, speed, concurrency and spawn rate rather than
    by ever-longer waves, so a late wave is savage but still finishes. */
@@ -8684,7 +8684,10 @@ function addDmgNum(cx,cy,v,crit,halfW){
      be flying over that strip, and everywhere else it was pinned off screen.
      The bounds are what you can currently SEE instead, which is the same
      question the lane was answering before the field opened up. */
-  var vL=cam.x-W/2+2,vR=cam.x+W/2-2,vC=cam.x;
+  var vL=cam.x-W/2+2,vR=cam.x+W/2-2,vC=cam.x,vT=cam.y-H/2,vB=cam.y+H/2;
+  /* V3.58: a hit you cannot see gets no number - it used to be pushed in
+     to whichever screen edge was emptier, often the far one */
+  if(cx<vL-20||cx>vR+20||cy<vT-20||cy>vB+20)return;
   var toCentre=(cx>vC)?-1:1;
   var x=null,y=cy-3,bx=null,bs=-1e9,ci,ri,px,py,sc;
   var rowY=[cy-3,cy-14,cy-24];
@@ -8699,12 +8702,12 @@ function addDmgNum(cx,cy,v,crit,halfW){
     }
   }
   if(x===null){
-    /* Row packed solid: the margins are nearly always empty, so take the
-       clearer edge rather than dropping the number inside a sprite. */
-    var le=vL+half,re=vR-half,ly=rowY[0];
-    var lc=clearanceAt(le,half,ly),rc=clearanceAt(re,half,ly);
-    if(Math.max(lc,rc)>=1){x=(lc>=rc)?le:re;y=ly;}
-    else {x=(bx===null)?cx:bx;if(y===null)y=cy-3;}
+    /* Row packed solid: the clearest spot that was tried, beside the hit.
+       V3.58: it used to take the clearer EDGE OF THE SCREEN - right for the
+       old lane, where the edge was never far, but in the open field that is
+       often the far side, so a kill on the right printed its number on the
+       left. A number over a sprite beats a number nowhere near its hit. */
+    x=(bx===null)?cx:bx;if(y===null)y=cy-3;
   }
   if(x-half<vL)x=vL+half;
   if(x+half>vR)x=vR-half;
@@ -8726,11 +8729,11 @@ function addDmgNum(cx,cy,v,crit,halfW){
 }
 /* Small, bright, and coloured by what it is worth, so a brute's drop reads
    as worth crossing the field for and a scout's does not. */
-/* V3.56: white 1-25, blue 26-50, pink 51-100, gold 101-200. No crystal is
-   dropped worth more than 200 (see dropXp). The body of a white one is a
-   touch off pure white so its white glint still shows. */
-var GEM_WHITE='#dfe8f4',GEM_BLUE='#4da6ff',GEM_PINK='#ff9ddb',GEM_GOLD='#ffd34d';
-function gemCol(v){return v>100?GEM_GOLD:(v>50?GEM_PINK:(v>25?GEM_BLUE:GEM_WHITE));}
+/* V3.56: 1-25, blue 26-50, pink 51-100, gold 101-200. No crystal is
+   dropped worth more than 200 (see dropXp). V3.58: the smallest are green
+   again - white ones read as stars. */
+var GEM_GREEN='#4dff6a',GEM_BLUE='#4da6ff',GEM_PINK='#ff9ddb',GEM_GOLD='#ffd34d';
+function gemCol(v){return v>100?GEM_GOLD:(v>50?GEM_PINK:(v>25?GEM_BLUE:GEM_GREEN));}
 function drawGems(){
   var i,g,gx,gy,bob,c;
   for(i=0;i<gems.length;i++){
