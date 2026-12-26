@@ -735,9 +735,9 @@ var COMET=[
 '.UUUUJJJUUUU....',
 '..uUUUUUUUu.....',
 '...uuuuuuu......'];
-/* V3.54: a hull can declare a seam - a dark line between its wings and its
-   body. A body pixel (B) that touches a wing pixel (A or H) edge-on takes
-   it, so the wing's gold outline is kept whole and the line runs inside it. */
+/* V3.54: a hull can declare a seam - a line between its wings and its body.
+   A body pixel (B) that touches a wing pixel (A or H) edge-on takes it, so
+   the wing's gold outline is kept whole and the line runs inside it. */
 function seamAt(rows,r,c){
   var d=[[0,-1],[0,1],[-1,0],[1,0]],i,q,row;
   for(i=0;i<4;i++){row=rows[r+d[i][1]];q=row?row.charAt(c+d[i][0]):'';if(q==='A'||q==='H')return true;}
@@ -969,11 +969,12 @@ var SHIP_THEMES=[
      pixels are the wings, B the fuselage, so gold wings over a much darker
      green than the standard hull. */
   {k:'FAE',   A:'#ffd34d',B:'#1e5c1e',C:'#0d2a10',only:'hfnvug'},
-  /* V3.54: KNOX (was SABLE). Gold wings, a WHITE body, and a black seam
-     between the two (see seamAt). Shown as KNOX everywhere; the key stays
+  /* V3.54: KNOX (was SABLE). Gold wings, a WHITE body, and a dark grey seam
+     between the two - SABLE's old body grey (see seamAt; V3.55: grey, not
+     black). Shown as KNOX everywhere; the key stays
      SABLE, because that is what the account and the board rows already
      carry - renaming the key would turn its runs blue on the board. */
-  {k:'SABLE', name:'KNOX', A:'#e8b835',B:'#ffffff',C:'#23262c',H:'#ffffff',seam:'#000000',only:'1m1xx6o'}
+  {k:'SABLE', name:'KNOX', A:'#e8b835',B:'#ffffff',C:'#23262c',H:'#ffffff',seam:'#4f5661',only:'1m1xx6o'}
 ];
 /* Gated on a HASH of the player id, never the id itself: the id doubles as
    that player's recovery code, so hardcoding it here would publish it to
@@ -1801,7 +1802,7 @@ function bulletDmg(){return DMG*upDmg;}
 function pct(m){return Math.round((m-1)*100);}
 
 /* ================= waves ================= */
-var VERSION='V3.54';
+var VERSION='V3.55';
 var MAXWAVE=100;
 /* Difficulty is carried by HP, speed, concurrency and spawn rate rather than
    by ever-longer waves, so a late wave is savage but still finishes. */
@@ -16872,89 +16873,34 @@ function tutPanes(){
    panel's width; beside something narrow it shrinks to the room there is.
    scene puts a real screen up behind the step. Only what a player needs to
    play is in here: anything they will find out by playing is left out. */
-function tutSteps(){var pc=hasMouse(),fs=fsApi();return [
-  ['THE AIM',['SURVIVE AS LONG AS YOU CAN AND KILL AS MANY ALIENS AS YOU CAN. YOUR KILLS ARE YOUR SCORE.',
-    'EVERY LEVEL LETS YOU UPGRADE YOUR SHIP. SIX ELEMENTAL BOSSES ARRIVE DURING THE RUN - KILL THEM ALL AND VOLATILITY BEGINS, WHERE IT ONLY GETS HARDER.',
-    'THIS TOUR SHOWS YOU EVERYTHING ON THE SCREEN.'],null,{w:300}],
-  ['PILOTING',pc
-    ?['THIS IS YOUR SHIP. FLY WITH W A S D OR THE ARROW KEYS.',
-      'YOUR WEAPONS AIM AND FIRE BY THEMSELVES - YOUR JOB IS TO FLY.']
-    :['THIS IS YOUR SHIP. PUT A FINGER DOWN ANYWHERE AND SLIDE IT THE WAY YOU WANT TO GO. LIFT IT AND THE SHIP DRIFTS TO A STOP.',
-      'YOUR WEAPONS AIM AND FIRE BY THEMSELVES - YOUR JOB IS TO FLY.'],'ship',{pref:['above','below'],w:240}],
-  ['THE ALIENS',['ALIENS COME AT YOU FROM EVERY SIDE AND CHASE YOU DOWN. ANY THAT TOUCH YOU DAMAGE YOUR HULL.',
-    'NOW AND THEN A COLONY ARRIVES: A SWARM FROM ONE DIRECTION, ANNOUNCED IN RED.',
-    'THE LONGER YOU LAST, THE MORE THERE ARE AND THE TOUGHER THEY GET. DEBRIS BLOCKS YOUR SHOTS AND YOUR SHIP.'],
-    'aliens',{pref:['top','bottom'],w:300}],
-  ['HULL',[[['THE',null],['GREEN BAR',C_HULL],['IS YOUR HULL. IF IT RUNS OUT, THE RUN IS OVER.',null]],
-    'BIGGER ALIENS HIT HARDER. KILLING A BOSS REPAIRS YOU TO FULL.'],'hull',{pref:['below','right'],w:220}],
-  ['FORCE FIELD',[[['THE',null],['PURPLE BAR',SH_COL],['IS YOUR FORCE FIELD. YOU ONLY HAVE ONE ONCE YOU TAKE THE',null],['FORCE FIELD',SH_COL],['MOD.',null]],
-    'IT TAKES HITS BEFORE YOUR HULL DOES, AND REFILLS AFTER '+SH_DELAY+' SECONDS WITHOUT A HIT.'],'field',{pref:['below','right'],w:220}],
-  ['XP AND LEVELS',['DEAD ALIENS DROP XP GEMS. FLY OVER THEM TO PICK THEM UP - THEY NEVER DISAPPEAR, SO YOU CAN COME BACK FOR THEM.',
-    'THE BAR ALONG THE BOTTOM FILLS TOWARDS YOUR NEXT LEVEL. YOUR LEVEL IS BOTTOM LEFT, YOUR XP BOTTOM RIGHT.'],
-    'xp',{pref:['left','right','above'],w:230}],
-  ['THE CLOCK AND BOSSES',['THE CLOCK SHOWS HOW LONG YOU HAVE LASTED.',
-    'EVERY 1:30 SOMETHING NEW ARRIVES: AN ELEMENT\'S TWO TROOPS, THEN ITS BOSS - FIRE, FROST, NATURE, LIGHTNING, WIND, THEN METEOR. THE FIRST BOSS COMES AT '+clockTxt(BOSS_TIMES[0])+'. BOSSES STAY UNTIL YOU KILL THEM, AND HIT FOR '+BOSS_HIT+' - MORE THAN A NEW HULL CAN TAKE.',
-    'EACH ONE YOU KILL REPAIRS YOUR HULL, AND THE FIRST TIME UNLOCKS ITS POWER. KILL ALL SIX AND VOLATILITY BEGINS.'],
-    'clock',{pref:['below'],w:270}],
-  ['SURGES',['SOMETIMES A KILL DROPS A SURGE: A POWER-UP SUCH AS DOUBLE XP, MORE DAMAGE, A HULL REPAIR OR A FEW SECONDS OF INVULNERABILITY.',
-    'FLY OVER ONE TO USE IT. SURGES WAIT WHERE THEY DROPPED AND SHOW ON THE MAP, SO YOU CAN SAVE ONE FOR LATER.'],
-    'surge',{pref:['right','below','above'],w:220}],
-  ['FRAGMENTS AND ITEMS',['EVERY ALIEN YOU KILL EARNS FRAGMENTS, COUNTED HERE. FILL IT AND YOU GET A SHARD. BOSSES GIVE NONE - THEY DROP A CHEST.',
-    'EVERY SHARD OPENS INTO AN ITEM: A BONUS THAT LASTS THE REST OF THE RUN. THE RARER THE ITEM, THE STRONGER IT IS.',
-    'IF ONE IS NO USE TO YOU, BANISH IT WHEN IT COMES UP AND IT WILL NOT COME UP AGAIN. BANISHES ARE BOUGHT WITH GOLD ON THE UPGRADES PAGE UNDER UNLOCKS.'],
-    'frag',{pref:['left','below'],w:230}],
-  ['WRECKS',['WRECKS LIE ALL OVER THE MAP. FLY INTO THE RING AROUND ONE AND STAY INSIDE IT TO SALVAGE IT.',
-    'WHEN THE RING FILLS YOU PICK ONE OF 3 PARTS, EACH A BOOST TO ONE OF YOUR STATS.'],
-    'wreck',{pref:['right','above','below'],w:220}],
-  ['THE MINIMAP',['THE AREA AROUND YOU. YOU ARE THE SHIP IN THE MIDDLE.',
-    'WRECKS GLOW UNTIL YOU SALVAGE THEM. SURGES AND BOSSES SHOW TOO - A BOSS OFF THE EDGE SITS ON THE RIM, POINTING THE WAY.',
+/* V3.55: rebuilt down to what a new player needs before their first run -
+   the aim, flying, the hull, levelling up, wrecks, bosses, the minimap and
+   what gold is for. Everything else either explains itself on its own
+   screen (shards, salvage, the card screen's buttons, the pause menu, the
+   unlock pages) or is found out in the first minute of play (surges, the
+   stats column, slots), so it is not taught here. Every number is read from
+   the game, so a balance change cannot leave a line here wrong. */
+function tutSteps(){var pc=hasMouse(),
+    bt0=clockTxt(BOSS_TIMES[0]),bgap=clockTxt(BOSS_TIMES[1]-BOSS_TIMES[0]);return [
+  ['THE AIM',['SURVIVE AS LONG AS YOU CAN AND KILL AS MANY ALIENS AS YOU CAN. YOUR KILLS ARE YOUR SCORE.'],null,{w:260}],
+  ['FLYING',[pc?'FLY WITH W A S D OR THE ARROW KEYS.'
+              :'PUT YOUR THUMB DOWN ANYWHERE AND SLIDE IT THE WAY YOU WANT TO GO.',
+    'YOUR WEAPONS AIM AND FIRE BY THEMSELVES.'],'ship',{pref:['above','below'],w:230}],
+  ['YOUR HULL',[[['THE',null],['GREEN BAR',C_HULL],['IS YOUR HULL. ALIENS THAT HIT YOU DAMAGE IT. IF IT RUNS OUT, THE RUN IS OVER.',null]]],
+    'hull',{pref:['below','right'],w:210}],
+  ['XP',['KILLS DROP XP GEMS. FLY OVER THEM TO FILL THE BAR AT THE BOTTOM.'],
+    'xp',{pref:['above','left','right'],w:220}],
+  ['LEVELING UP',['A FULL BAR IS A NEW LEVEL. PICK ONE CARD: A NEW WEAPON OR MOD, OR AN UPGRADE FOR ONE YOU HAVE.'],
+    'lucards',{pref:['right','left'],w:220,scene:'levelup'}],
+  ['WRECKS',['FLY INTO THE RING AROUND A WRECK AND STAY INSIDE UNTIL IT FILLS. THEN PICK A BOOST.'],
+    'wreck',{pref:['right','above','below'],w:210}],
+  ['BOSSES',['THE FIRST BOSS ARRIVES AT '+bt0+', THEN ONE EVERY '+bgap+'. THEY HIT HARD AND STAY UNTIL YOU KILL THEM.',
+    'KILLING ONE REPAIRS YOUR HULL.'],
+    'clock',{pref:['below'],w:250}],
+  ['THE MINIMAP',['WRECKS AND BOSSES SHOW UP HERE.',
     pc?'CLICK IT, OR HOLD TAB, FOR THE WHOLE MAP.':'TAP IT FOR THE WHOLE MAP.'],
-    'minimap',{pref:['left','below'],w:230}],
-  ['PAUSING',[pc?[['THE',null],['GEAR',TUT_BTNC],['(OR P / ESC) PAUSES THE GAME.',null]]
-               :[['THE',null],['GEAR',TUT_BTNC],['PAUSES THE GAME.',null]],
-    'IN THERE: SOUND, GAMEPLAY OPTIONS SUCH AS AUTO LEVEL, AND RETREAT - IT ENDS THE RUN BUT KEEPS YOUR SCORE.']
-    .concat(pc?['M MUTES THE SOUND.'+(fs?' F IS FULL SCREEN.':'')]:[]),
-    'gear',{pref:['left','below'],w:230}],
-  ['LEVELING UP',['EVERY LEVEL PAUSES THE GAME AND DEALS YOU '+CARDS+' CARDS. '+(pc?'CLICK ONE, OR PRESS 1, 2 OR 3.':'TAP ONE TO TAKE IT.'),
-    'THE FIRST CARD FOR A WEAPON OR MOD YOU DO NOT HAVE INSTALLS IT. AFTER THAT, ITS CARDS UPGRADE IT.',
-    [['WHITE',RARITY[0].col],['IS COMMON,',null],['BLUE',RARITY[1].col],['RARE,',null],['PURPLE',RARITY[2].col],['ULTRA RARE AND',null],['GOLD',RARITY[3].col],['VOLATILE. RARER CARDS GIVE BIGGER UPGRADES, AND',null],['LUCK',C_LUCK],['MAKES THEM COME UP MORE.',null]]],
-    'lucards',{pref:['right','left'],w:230,scene:'levelup'}],
-  ['READING A CARD',['THE HEADING SAYS WHAT IT UPGRADES. TOP RIGHT IS HOW MUCH IT ADDS, IN ITS RARITY COLOUR.',
-    'UNDERNEATH IS WHERE YOU ARE NOW, AND WHERE THE CARD TAKES YOU.'],
-    'lucard3',{pref:['right','left'],w:230,scene:'levelup'}],
-  ['SKIP AND REFRESH',[[['SKIP',TUT_BTNC],[(pc?'(X) ':'')+'TAKES NOTHING.',null]],
-    [['REFRESH',C_LUCK],[(pc?'(R) ':'')+'DEALS '+CARDS+' NEW CARDS.',null]],
-    'YOU START WITH ONE OF EACH A RUN. MORE ARE BOUGHT WITH GOLD ON THE UPGRADES PAGE UNDER UNLOCKS.'],
-    'lubtns',{pref:['right','left','above'],w:220,scene:'levelup',anchor:'all'}],
-  ['YOUR STATS',['DOWN THE LEFT ARE YOUR SHIP\'S STATS. THEY SHOW WHEN YOU LEVEL UP, PAUSE OR OPEN THE MAP.',
-    [['HULL INTEGRITY',C_HULL],['AND',null],['FORCE FIELD',SH_COL],['- HOW MUCH YOU CAN TAKE.',null]],
-    [['DEFENSIVE FRAME',C_FRAME],['- SPIKES THAT HURT WHAT TOUCHES YOU.',null]],
-    [['FIRE RATE',C_FIRE],['AND',null],['DAMAGE',C_DMG],['- HOW FAST AND HOW HARD YOU HIT.',null]],
-    [['CRITICAL CHANCE',C_CRIT],['AND',null],['CRITICAL DAMAGE',C_CRITD],['- HOW OFTEN A HIT CRITS, AND HOW HARD.',null]],
-    [['PIERCE',C_PIERCE],['- HOW MANY ALIENS EACH SHOT GOES THROUGH.',null]],
-    [['LUCK',C_LUCK],['- HOW OFTEN RARER CARDS AND ITEMS COME UP.',null]],
-    [['XP GAIN',C_XP],['- MORE XP FROM EVERY GEM.',null]],
-    [['PICKUP RANGE',C_PICK],['- HOW FAR AWAY GEMS GET PULLED IN.',null]],
-    [['THRUSTER',C_THRUST],['- YOUR TOP SPEED.',null]],
-    [['SURGE DROP CHANCE',C_SURGE],['- HOW MANY TIMES MORE OFTEN SURGES DROP THAN AT THE START.',null]],
-    [['SIZE',C_SIZE],['AND',null],['DURATION',C_DUR],['- HOW BIG AND HOW LONG-LASTING YOUR BLASTS, GAS, BEAMS AND THE LIKE ARE.',null]]],
-    'stats',{pref:['right'],w:350}],
-  ['YOUR WEAPONS',['YOU START WITH 2 SLOTS: YOUR SHIP\'S GUN AND ONE MORE FROM THE CARDS. A PADLOCK IS A SLOT YOU CAN BUY WITH GOLD.',
-    'LV GOES UP EVERY TIME A WEAPON IS UPGRADED. '+(pc?'POINT AT ONE':'TAP ONE')+' TO SEE ITS OWN NUMBERS.'],
-    'wtip',{pref:['left'],w:230,scene:'tip'}],
-  ['MODS AND ITEMS',['MODS ARE BOOSTS FOR THE WHOLE SHIP. YOU START WITH 2 SLOTS; ONCE THEY ARE FULL, ONLY UPGRADES FOR THOSE COME UP.',
-    'UNDER THEM ARE THE ITEMS YOU HOLD. '+(pc?'CLICK THEM OR PRESS I':'TAP THEM')+' TO SEE WHAT EACH ONE DOES.',
-    [['EVERY WEAPON, MOD AND ITEM IS LISTED UNDER',null],['UNLOCKS',menuColour('UNLOCKS')],['ON THE MENU.',null]]],
-    'moditems',{pref:['left'],w:230}],
-  ['THE MAP',[pc?'HOLD TAB OR CLICK THE MINIMAP FOR THIS. THE GAME KEEPS RUNNING WHILE IT IS UP.'
-               :'TAP THE MINIMAP FOR THIS, AND TAP AGAIN TO CLOSE IT. THE GAME KEEPS RUNNING WHILE IT IS UP.',
-    'IT FILLS IN AS YOU EXPLORE, AND EVERY RUN IS A NEW MAP.',
-    'ACROSS THE TOP: YOUR BEST, THIS RUN\'S TIME, KILLS AND DISTANCE, BOSSES KILLED, KINDS OF ALIEN, HOW MANY OF THE DROPPED GEMS YOU HAVE COLLECTED, AND THE NEXT BOSS.'],
-    'chart',{pref:['right','left'],w:230,scene:'chart'}],
-  ['THE LEADERBOARD',['RUNS ARE RANKED BY KILLS, THEN BY HOW LONG THEY LASTED.',
-    [['ONLY SIGNED-IN RUNS GO ON IT. SIGN IN FROM',null],['SETTINGS',menuColour('SETTINGS')],
-     ['> PROFILE, OR THE LINE AT THE BOTTOM OF THE MENU. YOUR RUNS FOLLOW YOUR ACCOUNT TO ANY DEVICE.',null]],
-    'CLIMB THE RANKS AND EARN YOUR PLACE IN THE VOID.'],null,{w:300}]
+    'minimap',{pref:['left','below'],w:210}],
+  ['GOLD',[[['EVERY KILL EARNS GOLD. SPEND IT IN',null],['UNLOCKS',menuColour('UNLOCKS')],['ON NEW SHIPS, WEAPONS, MODS AND ITEMS.',null]]],null,{w:260}]
 ];}
 /* a menu button's own colour, so a word that names one matches it */
 function menuColour(lab){
@@ -17031,29 +16977,25 @@ function tutStart(){
   reset();
   testRun=true;autoPlay=false;
   launchT=0;uiT=0;warpT=0;moveT=0;bannerT=0;
-  /* V3.30: a run starts with two slots of each now. One gun, so the free
-     slot is there for the MISSILE card the lesson deals; the two mods the
-     lesson points at - the FORCE FIELD's bar and the DAMAGE card's upgrade -
-     fill the mod pane. The padlocks beside them are what gold buys. */
+  /* One gun, so the free slot is there for the MISSILE card the lesson
+     deals, and the DAMAGE mod the card upgrades. V3.55: no force field, no
+     items, no surge and no shard part-way - the lesson no longer teaches
+     them, so nothing on screen is left unexplained. */
   loadW=['mg'];loadM=[];
-  grantUpgrade(upById('field'),0);
-  grantUpgrade(upById('dmg'),0);grantUpgrade(upById('dmg'),1);
+  grantUpgrade(upById('dmg'),0);grantUpgrade(upById('dmg'),1);     /* V3.55: no field - its bar is not taught */
   wupGrant('mg','fire',1);wupGrant('mg','crit',0);
   ups=[];                          /* no popups for cards nobody picked */
-  hp=hpMax()-3;sh=Math.round(shMax()*0.6);
+  hp=hpMax()-3;sh=0;
   level=6;xpNeed=xpForLevel(level);xp=Math.round(xpNeed*0.62);
   runT=74;
-  /* Something real for each step to point at: a wreck a little way off,
-     a surge waiting to be picked up, two items, and a fragment counter part
-     way to a shard. The wreck is the map's own first one, moved in - this run
+  /* Something real for each step to point at: a wreck a little way off
+     and a few gems. The wreck is the map's own first one, moved in - this run
      never leaves the tutorial, so nothing else ever sees where it went. */
   if(wrecks[0]){wrecks[0].x=Math.round(ship.x+TUT_WRECK[0]);wrecks[0].y=Math.round(ship.y+TUT_WRECK[1]);
     wrecks[0].seen=true;wrecks[0].prog=0;wrecks[0].done=false;}
-  gainItem(itemById('rage'));gainItem(itemById('clover'));
-  frags=62;
+  frags=0;                         /* V3.55: no items, no shard part-way: not taught */
   revealFog();                     /* the map step shows where you have been */
   tutPopulate();
-  dropSurge('xp',ship.x+TUT_SURGE[0],ship.y+TUT_SURGE[1]);
   invT=0;lvlInvT=0;respawnT=0;pendLv=0;lvlFlash=0;
   tutDeal();
   tutQuiet=false;
