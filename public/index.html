@@ -1788,7 +1788,7 @@ function bulletDmg(){return DMG*upDmg;}
 function pct(m){return Math.round((m-1)*100);}
 
 /* ================= waves ================= */
-var VERSION='V3.52';
+var VERSION='V3.53';
 var MAXWAVE=100;
 /* Difficulty is carried by HP, speed, concurrency and spawn rate rather than
    by ever-longer waves, so a late wave is savage but still finishes. */
@@ -2867,9 +2867,9 @@ var sfx={
      roar of noise closing from bright to dull, and the hit echoing back
      twice as if off something far away. Over it, a dark minor stab that
      lifts into a bright major chord half a second later - the menace, then
-     the win - with a scatter of glints as it rings. It has the first 0.9s
-     to itself: that is when the BOSS REWARD banner and its own sound come
-     in (BR_DELAY), so the chord is fading under them by then. All placed on
+     the win - with a scatter of glints as it rings. It has the first 0.5s
+     to itself (V3.53, was 0.9): that is when the BOSS REWARD banner and its
+     own sound come in (BR_DELAY). All placed on
      the audio clock, so it renders offline exactly as it plays. */
   killBoss:function(el){var i,f,q;
     var bl=BOSS_SND[el];
@@ -6715,7 +6715,7 @@ function drawShard(){
    colour, gold and sparks fly, and the item pops up out of it into its card,
    which keeps a red frame and the turning light behind it. */
 var BR_SLAM=0.18,BR_DROP=0.36,BR_LAND=0.72,BR_RATTLE=[0.92,1.10,1.27],BR_OPEN=1.46,
-    BR_RISE=0.38,BR_CARD=1.70,BR_READY=2.25,BR_DELAY=0.9,BR_K=4;
+    BR_RISE=0.38,BR_CARD=1.70,BR_READY=2.25,BR_DELAY=0.5,BR_K=4;   /* V3.53: the chest screen half a second after the kill (was 0.9) */
 var BR_PAL={D:'#1c0609',R:'#7a1620',r:'#b3262f',h:'#e0474c',G:'#ffcf4a',g:'#b47a22',K:'#2a0a0c',W:'#fff2b0'};
 /* V3.32: the chest is the boss's element - charred and molten, crusted with
    ice, wood bound in vines, dark metal crackling, pale silver in a breeze,
@@ -11644,6 +11644,24 @@ function firePillars(dt){
     }
   }
 }
+/* V3.53: the pillars are a last line too. An alien that gets through the
+   ring and touches the hull meets a pillar instead of the ship: the one
+   nearest it breaks over it - the pillar's own hit, crits and all - the
+   alien is thrown back off the hull, and the ship takes nothing. Only while
+   a pillar is standing; with the whole ring broken, a touch lands as before.
+   plAbs keeps the same alien from spending a second pillar while it is
+   still being thrown clear. */
+function plAbsorb(a,j,ad){
+  var P=wpn.pillar,i,best=0,bd=1e9,d,an=Math.atan2(a.y+a.t.h/2-ship.y,a.x-ship.x);
+  if(!hasW('pillar')||!P.ps.length)return false;
+  for(i=0;i<P.ps.length;i++){d=Math.abs(angDiff(P.rot+P.ps[i].o,an));if(d<bd){bd=d;best=i;}}
+  P.ps.splice(best,1);P.rb.push(plRebuild());
+  a.plAbs=0.35;plAbsN++;
+  knockBack(a,ad);
+  pillarHit(a,j,{x:(ship.x+a.x)/2,y:(ship.y+a.y+a.t.h/2)/2});
+  return true;
+}
+var plAbsN=0;                            /* a tally, for the tests */
 function pillarHit(a,j,q){
   var cr=critRoll(wCrit('pillar')),
       dv=DMG*PL_DMG*wDmg('pillar')*cmul(cr,wCritD('pillar')),hr=applyHit(a,dv);
@@ -12734,6 +12752,7 @@ function update(dt){
       }
     }
     if(al.fl>0)al.fl-=dt;
+    if(al.plAbs>0)al.plAbs-=dt;            /* V3.53 */
     /* Left behind. They used to be deleted once you were far enough clear,
        which made running away a way of thinning the field for free. Now an
        alien that has been off the screen for a while is brought back, just
@@ -12751,6 +12770,9 @@ function update(dt){
        through to the branch below, where the spikes keep working. */
     if(respawnT<=0&&invT<=0&&!surgeInv()){
       if(ad<(al.t.w/2)+HITW){
+        /* V3.53: a standing pillar takes the touch instead */
+        if(al.plAbs>0)continue;
+        if(plAbsorb(al,j,ad))continue;
         /* A boss used to end the run on contact, field or no field. Now
            it is a hit like any other, only a huge one: BOSS_HIT is more than
            a fresh hull holds, so with no field it still kills unless you
@@ -15993,9 +16015,16 @@ var SHIP_UP=[
   {id:'gc',name:'GOLD CONTRACT',base:0,price:[10000,20000,30000,40000,50000],col:C_COIN,
    line:'+'+GC_STEP+'% GOLD FROM EVERY RUN FOR EACH LEVEL.'}
 ];
-/* the default hull (BLUE) and flame (ORANGE) are free, as is a personal hull */
-var HULL_PRICE={YELLOW:2500,GREEN:2500,RED:5000,ORANGE:5000,PURPLE:10000};
-var FLAME_PRICE={BLUE:1500,GREEN:1500,PURPLE:3000,PINK:5000,WHITE:7500};
+/* the default hull (BLUE) and flame (ORANGE) are free, as is a personal hull.
+   V3.53: every hull and flame is free for now - the tables are empty, so
+   all of them read as owned and nothing is charged for one (a colour bought
+   before costs nothing either, so its gold is back in the purse). The
+   prices they had, to put back later:
+     hulls  YELLOW 2500, GREEN 2500, RED 5000, ORANGE 5000, PURPLE 10000
+     flames BLUE 1500, GREEN 1500, PURPLE 3000, PINK 5000, WHITE 7500
+   A personal hull (FAE, SABLE) is still its own account's only. */
+var HULL_PRICE={};
+var FLAME_PRICE={};
 function upDef(id){for(var i=0;i<SHIP_UP.length;i++)if(SHIP_UP[i].id===id)return SHIP_UP[i];return null;}
 function shipLv(id){var u=upDef(id),n=u.base;while(n<u.base+u.price.length&&WAL.buys[id+(n+1)])n++;return n;}
 function shipMax(id){var u=upDef(id);return u.base+u.price.length;}
