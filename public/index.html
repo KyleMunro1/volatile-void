@@ -2045,7 +2045,7 @@ function bulletDmg(){return DMG*upDmg;}
 function pct(m){return Math.round((m-1)*100);}
 
 /* ================= waves ================= */
-var VERSION='V3.61';
+var VERSION='V3.62';
 var MAXWAVE=100;
 /* Difficulty is carried by HP, speed, concurrency and spawn rate rather than
    by ever-longer waves, so a late wave is savage but still finishes. */
@@ -5582,11 +5582,12 @@ var ITEMS=[
    more:'EACH ONE YOU OWN: 3 SECONDS SOONER.',
    art:{pal:{Y:'#ffd34d',H:'#fff6c8',W:'#ffffff',F:'#ffe066'},
      rows:['.F...F......','..F.F..WW...','FFHHHF.WW...','.FHWWHWW....','.HWWWWWW....','FHWWWWHF....','.FHWWHF.....','..FHHF.F....','.F.F..F.....','............','............','............']}},
-  {id:'voidup',    name:'SUMMON: BLACK HOLE',r:3,summon:'ECLIPSE',
-   txt:'EVERY 20 SECONDS A BLACK HOLE OPENS WHERE THE ALIENS NEAR YOU ARE THICKEST. FOR 4 SECONDS IT PULLS IN EVERYTHING AROUND IT AND CRUSHES WHAT REACHES ITS MIDDLE. BOSSES ARE TOO HEAVY TO PULL.',
-   more:'EACH ONE YOU OWN: 3 SECONDS SOONER.',
-   art:{pal:{X:'#06020c',M:'#7a2fc4',P:'#c86bff',W:'#ffffff'},
-     rows:['............','...MMMMM....','..MPPPPPM...','.MPMMMMMPM..','MPMXXXXXMPM.','MPMXXWXXMPM.','MPMXXXXXMPM.','MPMXXXXXMPM.','.MPMMMMMPM..','..MPPPPPM...','...MMMMM....','............']}},
+  /* V3.62: BLACK HOLE is ECLIPSE's power now. V3.61 gave ECLIPSE a second
+     BLACK HOLE by mistake - this one, as it always was, takes its place */
+  {id:'blackhole', name:'SUMMON: BLACK HOLE',r:3,summon:'ECLIPSE',
+   txt:'EVERY 20 SECONDS A BLACK HOLE OPENS ON THE NEAREST ALIEN, PULLS IN THE ALIENS AROUND IT AND CRUSHES THEM FOR 3 SECONDS.',more:'EACH ONE YOU OWN: 5 SECONDS SOONER (DOWN TO EVERY 5).',
+   art:{pal:{K:'#000000',P:'#c86bff',p:'#6a2fa0',B:'#4fa3ff',W:'#e8d6ff'},
+     rows:['....pPPp....','..pPPBWPPp..','.pPBpppPBPp.','.PBp....pPP.','pPp..KK..pPp','PBp.KKKK.pWP','PWp.KKKK.pBP','pPp..KK..pPp','.PPp....pBP.','.pPBpppBPPp.','..pPPWBPPp..','....pPPp....']}},
   {id:'exec',      name:'THE EXECUTIONER',   r:3,
    txt:'ANY ALIEN BUT A BOSS THAT YOU HIT DOWN TO UNDER 5% HEALTH DIES ON THE SPOT.',more:'EACH ONE YOU OWN: 1% HIGHER.',
    art:{pal:{S:'#c9d1db',s:'#6a7484',R:'#e03b3b',B:'#7a4a2a',b:'#4a2a18'},
@@ -5603,11 +5604,7 @@ var ITEMS=[
   {id:'phoenix',   name:'PHOENIX CORE',      r:3,
    txt:'WHEN YOU WOULD DIE, YOU RISE AGAIN WITH HALF YOUR HULL. EACH CORE WORKS ONCE.',more:'EACH ONE YOU OWN: ONE MORE RISE.',
    art:{pal:{R:'#e03b3b',r:'#8a1a1a',O:'#ff8a2b',Y:'#ffe066',W:'#fff6c8'},
-     rows:['.....YY.....','....YWWY....','O...YWWY...O','OO..OYYO..OO','YOO.OOOO.OOY','.YOOOOOOOOY.','..YOORROOY..','...ORRRRO...','....RRRR....','...R.RR.R...','..R..rr..R..','.....r.r....']}},
-  {id:'blackhole', name:'SUMMON: BLACK HOLE',r:3,
-   txt:'EVERY 20 SECONDS A BLACK HOLE OPENS ON THE NEAREST ALIEN, PULLS IN THE ALIENS AROUND IT AND CRUSHES THEM FOR 3 SECONDS.',more:'EACH ONE YOU OWN: 5 SECONDS SOONER (DOWN TO EVERY 5).',
-   art:{pal:{K:'#000000',P:'#c86bff',p:'#6a2fa0',B:'#4fa3ff',W:'#e8d6ff'},
-     rows:['....pPPp....','..pPPBWPPp..','.pPBpppPBPp.','.PBp....pPP.','pPp..KK..pPp','PBp.KKKK.pWP','PWp.KKKK.pBP','pPp..KK..pPp','.PPp....pBP.','.pPBpppBPPp.','..pPPWBPPp..','....pPPp....']}}];
+     rows:['.....YY.....','....YWWY....','O...YWWY...O','OO..OYYO..OO','YOO.OOOO.OOY','.YOOOOOOOOY.','..YOORROOY..','...ORRRRO...','....RRRR....','...R.RR.R...','..R..rr..R..','.....r.r....']}}];
 function itemsZero(){var o={};for(var i=0;i<ITEMS.length;i++)o[ITEMS[i].id]=0;return o;}
 var itemN=itemsZero();
 /* What an item does the moment you get it, for the ones that are a stat.
@@ -5791,20 +5788,11 @@ function drawBolts(){
    and the tornadoes last longer. */
 var SM_CD=20,SM_STEP=3,SM_MIN=2,FI_R=180,FI_SPD=520,FI_T=5,FI_TICK=3,NA_R=160,NA_T=3,NA_TICK=2,
     TO_N=6,TO_SPD=120,TO_LIFE=4,TO_R=60,TO_PULL=170,TO_SWIRL=110,TO_GAP=0.3,TO_HIT=3,
-    smCD={fireup:0,natureup:0,windup:0,waterup:0,earthup:0,lightup:0,voidup:0},smFx=[],smN=0;
-/* V3.61: TIDAL WAVE, EARTHQUAKE, SUNBEAM and BLACK HOLE, on the same clock */
-var TW_SPD=420,TW_HIT=6,TW_PUSH=260,QK_N=3,QK_GAP=0.5,QK_HIT=4,QK_STOP=0.35,SB_T=1.6,SB_HIT=8,BH_T=4,BH_R=150,BH_PULL=190,BH_CORE=26,BH_GAP=0.3,BH_HIT=4;
+    smCD={fireup:0,natureup:0,windup:0,waterup:0,earthup:0,lightup:0},smFx=[],smN=0;
+/* V3.61: TIDAL WAVE, EARTHQUAKE and SUNBEAM, on the same clock (ECLIPSE's
+   BLACK HOLE keeps its own, older clock - see BLACK HOLE further down) */
+var TW_SPD=420,TW_HIT=6,TW_PUSH=260,QK_N=3,QK_GAP=0.5,QK_HIT=4,QK_STOP=0.35,SB_T=1.6,SB_HIT=8;
 function smGap(id){return Math.max(SM_MIN,SM_CD-SM_STEP*((itemN[id]||1)-1));}
-/* where the BLACK HOLE opens: the busiest spot among the aliens near you,
-   or a little ahead of you when there is nothing near */
-function bhSpot(){
-  var best=null,bn=0,i,j,a,b2,n,R2=90*90;
-  for(i=0;i<aliens.length;i++){a=aliens[i];if(a.t.boss||Math.hypot(a.x-ship.x,a.y+a.t.h/2-ship.y)>220)continue;
-    n=0;for(j=0;j<aliens.length;j++){b2=aliens[j];var dx=b2.x-a.x,dy=b2.y-a.y;if(dx*dx+dy*dy<R2)n++;}
-    if(n>bn){bn=n;best=a;}}
-  if(best)return [best.x,best.y+best.t.h/2];
-  return [ship.x+Math.cos(head)*110,ship.y+Math.sin(head)*110];
-}
 function updateSummons(dt){
   var id,i,j,a,f,dx,dy,d;
   if(respawnT<=0)for(id in smCD){if(!((itemN[id]||0)>0))continue;
@@ -5816,7 +5804,6 @@ function updateSummons(dt){
         smFx.push({k:'tide',ang:tan,sx:ship.x-Math.cos(tan)*tvr,sy:ship.y-Math.sin(tan)*tvr,d:0,max:tvr*2,half:tvr,hit:[]});sfx.splash();}
       else if(id==='earthup'){smFx.push({k:'quake',x:ship.x,y:ship.y,t:0,n:0,next:0});}
       else if(id==='lightup'){smFx.push({k:'sun',t:0,a0:Math.random()*6.2832,dir:Math.random()<0.5?-1:1,len:viewR(),hit:[],T:SB_T});sfx.beam();}
-      else if(id==='voidup'){var bp=bhSpot();smFx.push({k:'hole',x:bp[0],y:bp[1],t:0,life:BH_T*durMul(),R:BH_R*sizeMul(),gap:BH_GAP,spin:0});sfx.darkPulse();}
       else if(id==='windup'){var a00=Math.random()*6.2832;
         for(j=0;j<TO_N;j++){var ta=a00+j*6.2832/TO_N;
           smFx.push({k:'torn',x:ship.x,y:ship.y,vx:Math.cos(ta)*TO_SPD,vy:Math.sin(ta)*TO_SPD,t:0,life:TO_LIFE*durMul(),R:TO_R*sizeMul(),gap:TO_GAP,spin:Math.random()*6.2832});}
@@ -5876,14 +5863,6 @@ function updateSummons(dt){
         f.hit.push(a);var hs2=applyHit(a,DMG*SB_HIT*upDmg);a.fl=0.07;addDmgNum(a.x,a.y+a.t.h/2,hs2.dealt>0?hs2.dealt:hs2.absorbed,0,a.t.w/2);
         if(a.hp<=0)killAlien(a,j);}
       f.ang=sa1;if(f.t>=f.T+0.2)smFx.splice(i,1);}
-    /* the black hole pulls and crushes */
-    else if(f.k==='hole'){f.t+=dt;f.spin+=dt*5;f.gap-=dt;var bite2=f.gap<=0;if(bite2)f.gap+=BH_GAP;
-      for(j=aliens.length-1;j>=0;j--){a=aliens[j];dx=f.x-a.x;dy=f.y-(a.y+a.t.h/2);d=Math.hypot(dx,dy);if(d>f.R)continue;
-        if(!a.t.boss&&d>4){var bk=BH_PULL*Math.min(1,(d-4)/20);a.kvx=dx/d*bk-dy/d*60;a.kvy=dy/d*bk+dx/d*60;}
-        if(bite2&&d<=BH_CORE*sizeMul()){var hb2=applyHit(a,DMG*BH_HIT*upDmg);a.fl=0.07;addDmgNum(a.x,a.y+a.t.h/2,hb2.dealt>0?hb2.dealt:hb2.absorbed,0,a.t.w/2);
-          if(a.hp<=0){killAlien(a,j);continue;}}}
-      if(Math.random()<dt*40){var ha=Math.random()*6.2832,hr2=f.R*(0.5+Math.random()*0.5);elPart(f.x+Math.cos(ha)*hr2,f.y+Math.sin(ha)*hr2,Math.random()<0.5?'#7a2fc4':'#c86bff',-Math.cos(ha)*1.6,-Math.sin(ha)*1.6,0.5);}
-      if(f.t>=f.life)smFx.splice(i,1);}
   }
   /* the burning and the held */
   for(j=aliens.length-1;j>=0;j--){a=aliens[j];
@@ -5950,13 +5929,6 @@ function drawSummons(){
       ctx.globalAlpha=a0*0.3*sfd;ctx.fillStyle='#ffd34d';ltLine(bx+bc*10,by+bs*10,bx+bc*f.len,by+bs*f.len,9);
       ctx.globalAlpha=a0*0.85*sfd;ctx.fillStyle='#fff6c8';ltLine(bx+bc*10,by+bs*10,bx+bc*f.len,by+bs*f.len,4);
       ctx.globalAlpha=a0*sfd;ctx.fillStyle='#ffffff';ltLine(bx+bc*10,by+bs*10,bx+bc*f.len,by+bs*f.len,1);}
-    /* a black hole: a ring of light bent round a dark middle, arms swirling in */
-    else if(f.k==='hole'){var hf=Math.min(1,f.t/0.3,(f.life-f.t)/0.4),hr0=Math.round(10*sizeMul()*hf);
-      for(var arm2=0;arm2<4;arm2++)for(k=0;k<22;k++){var hq=k/21,hrr=f.R*(0.15+0.85*hq)*hf,han=-f.spin+arm2*1.5708+hq*3.6;
-        ctx.globalAlpha=a0*hf*(0.15+0.5*(1-hq));ctx.fillStyle=k%3?'#7a2fc4':'#c86bff';
-        ctx.fillRect(Math.round(f.x+Math.cos(han)*hrr),Math.round(f.y+Math.sin(han)*hrr),2,2);}
-      ctx.globalAlpha=a0*hf;var hd2=gsDisc(hr0+2,'#c86bff');ctx.drawImage(hd2,Math.round(f.x-hd2.width/2),Math.round(f.y-hd2.height/2));
-      hd2=gsDisc(hr0,'#06020c');ctx.drawImage(hd2,Math.round(f.x-hd2.width/2),Math.round(f.y-hd2.height/2));}
     else if(f.k==='vine'){var T=NA_T*durMul(),gr=Math.min(1,f.t/0.25),fade=Math.max(0,Math.min(1,(T-f.t)/0.4));
       ctx.globalAlpha=a0*fade;
       for(k=0;k<f.v.length;k++){var vx=Math.round(f.v[k][0]),vy=Math.round(f.v[k][1]),hgt=Math.round(10*gr),q;
@@ -6485,7 +6457,9 @@ function updateBossAtk(dt){
     for(sk=1;sk<=sn;sk++){hx=ox+(b.x-ox)*sk/sn;hy=oy+(b.y-oy)*sk/sn;
       if(solidAtR(hx,hy,b.r*0.5)){hitD=true;break;}}
     if(hitD){burst(hx,hy,6,b.col,0.9);burst(hx,hy,3,'#6f6a8e',0.6);bshots.splice(i,1);continue;}
+    if(state===PLAY&&plShotRing(b,ox,oy)){bshots.splice(i,1);continue;}
     if(respawnT<=0&&invT<=0&&!surgeInv()&&state===PLAY&&Math.hypot(b.x-ship.x,b.y-ship.y)<b.r+HITW){
+      if(plShotHull(b)){bshots.splice(i,1);continue;}
       burst(b.x,b.y,10,b.col,1.3);dragSrc=b.from||null;bossHitShip(b.src,b.dmg,b.fx,b.vx,b.vy);bshots.splice(i,1);}
   }
   updateStrikes(dt);
@@ -7228,7 +7202,10 @@ function itemSetOff(it,off){
 function itemOut(it){return itemMaxed(it)||itemBanished(it)||itemLocked(it)||itemRunGot(it)||!itemBought(it)||itemOff(it);}
 /* V3.32: a SUMMON is locked until its boss has died to you once - a key
    in the gold purse, so it follows the account. Dev Mode sees them all. */
-function itemLocked(it){return !devMode&&(it.summon?!WAL.buys['fk:'+it.summon]:!ulHave('i',it.id));}
+/* V3.62: a summon is open once its boss is down - or if you already own it.
+   BLACK HOLE was a challenge item bought with gold before it became
+   ECLIPSE's, and nobody should lose an item they paid for. */
+function itemLocked(it){return !devMode&&(it.summon?!(WAL.buys['fk:'+it.summon]||WAL.buys[itemBuyKey(it)]):!ulHave('i',it.id));}
 /* the item on the card can be banished: there are banishes left, and it
    could actually come up again */
 function canBanish(){return !!shardItem&&banishLeft>0&&!itemOut(shardItem)&&!autoPlay;}
@@ -7246,7 +7223,7 @@ function itemsReset(){
   banished={};banishLeft=BANISH_MAX;banishAsk=false;
   surgeReset();itemsOpen=false;zoneIn=false;
   stillT=0;steadyT=0;hoverStep=0;soulHp=0;soulFlash=0;soulN=0;fragxN=0;ovrN=0;
-  ltCD=0;ltQ=null;bolts=[];ltN=0;frCD=0;frost=[];frN=0;smCD={fireup:0,natureup:0,windup:0,waterup:0,earthup:0,lightup:0,voidup:0};smFx=[];smN=0;
+  ltCD=0;ltQ=null;bolts=[];ltN=0;frCD=0;frost=[];frN=0;smCD={fireup:0,natureup:0,windup:0,waterup:0,earthup:0,lightup:0};smFx=[];smN=0;
   mtCD=0;mtT=0;mtAcc=0;meteors=[];mtN=0;mtHits=0;
   fearRun=null;fearN=0;fearTop=0;skulls=[];flames=[];
   undead=[];ncRaised=0;ncKills=0;hitByLaser=false;
@@ -12438,6 +12415,42 @@ function plAbsorb(a,j,ad){
   return true;
 }
 var plAbsN=0;                            /* a tally, for the tests */
+/* V3.62: the pillars stop a boss's shots too, not only its troops.
+   In the ring: a shot coming in at the ship that runs into a standing rod
+   stops on it, and the rod breaks and rebuilds as it does against an alien.
+   A shot already going away from the ship is left alone - it has missed,
+   and should not cost a pillar on its way out.
+   At the hull: a shot that gets past the ring and reaches the ship meets the
+   nearest standing pillar instead, the way a touch does. The pillar breaks,
+   the ship takes nothing and no element takes hold, and the moment after is
+   covered the way a force field covers it when it soaks a hit - otherwise a
+   stream of shards (GLACIER's breath is sixteen) would spend the whole ring
+   in a quarter of a second. With the ring broken, shots land as before. */
+var PL_SHOT_INV=0.45,plShotN=0,plBlkN=0;  /* the tallies are for the tests */
+function plShotRing(b,ox,oy){
+  var P=wpn.pillar,i,q,sk,sn,hx,hy,hw,hh;
+  if(!hasW('pillar')||!P.ps.length)return false;
+  if(b.vx*(ship.x-b.x)+b.vy*(ship.y-b.y)<=0)return false;
+  hw=PL_HW*wSize('pillar')+b.r;hh=PL_HH*wSize('pillar')+b.r;
+  sn=Math.max(1,Math.ceil(Math.hypot(b.x-ox,b.y-oy)/4));
+  for(i=0;i<P.ps.length;i++){q=plPos(P,P.ps[i]);
+    for(sk=1;sk<=sn;sk++){hx=ox+(b.x-ox)*sk/sn;hy=oy+(b.y-oy)*sk/sn;
+      if(Math.abs(hx-q.x)<=hw&&Math.abs(hy-q.y)<=hh){
+        P.ps.splice(i,1);P.rb.push(plRebuild());plBlkN++;
+        burst(hx,hy,8,b.col,1.1);burst(q.x,q.y,5,PL_COL,1.2);sfx.pillar();
+        return true;}}}
+  return false;
+}
+function plShotHull(b){
+  var P=wpn.pillar,i,best=0,bd=1e9,d,an=Math.atan2(b.y-ship.y,b.x-ship.x),q;
+  if(!hasW('pillar')||!P.ps.length)return false;
+  for(i=0;i<P.ps.length;i++){d=Math.abs(angDiff(P.rot+P.ps[i].o,an));if(d<bd){bd=d;best=i;}}
+  q=plPos(P,P.ps[best]);
+  P.ps.splice(best,1);P.rb.push(plRebuild());plShotN++;
+  invT=Math.max(invT,PL_SHOT_INV);
+  burst(b.x,b.y,10,b.col,1.2);burst(q.x,q.y,6,PL_COL,1.3);sfx.pillar();
+  return true;
+}
 function pillarHit(a,j,q){
   var cr=critRoll(wCrit('pillar')),
       dv=DMG*PL_DMG*wDmg('pillar')*cmul(cr,wCritD('pillar')),hr=applyHit(a,dv);
@@ -16548,7 +16561,8 @@ var UNL=[
   ['i','healx','rep',10,'COLLECT 10 HULL REPAIR SURGES.'],
   ['i','lucky','xitm',30,'OWN 30 ITEMS AT ONCE.'],
   ['i','boom','bulk',25000,'GET 25,000 KILLS WITH MACHINE GUN, SHOTGUN OR SNIPER BULLETS.'],
-  ['i','exec','boss',100,'KILL 100 BOSSES.'],
+  /* V3.62: BLACK HOLE's old challenge - BLACK HOLE comes from ECLIPSE now */
+  ['i','exec','xvt',300,'SURVIVE 5 MINUTES OF VOLATILITY IN ONE RUN.','t'],
   ['i','statx','pick',1000,'CHOOSE AN UPGRADE 1,000 TIMES. AUTO LEVEL DOES NOT COUNT.'],
   ['i','attract','xgem',5000,'COLLECT 5,000 XP GEMS IN ONE RUN.'],
   ['i','phoenix','die',25,'DIE 25 TIMES.'],
@@ -16565,7 +16579,6 @@ var UNL=[
   ['w','laser','xdm',300,'HAVE 3.00X DAMAGE IN ONE RUN.','x'],
   ['w','missile','xhit',1000,'DEAL 1,000 OR MORE DAMAGE IN A SINGLE HIT.'],
   ['w','pillar','frm',500,'DEAL 500 DAMAGE WITH THE DEFENSIVE FRAME.'],
-  ['i','blackhole','xvt',300,'SURVIVE 5 MINUTES OF VOLATILITY IN ONE RUN.','t'],
   /* last, so the weapon that completes the set opens it in the same pass */
   ['w','gas','allw',6,'UNLOCK EVERY OTHER WEAPON.']
 ].map(function(a){return {k:a[0],id:a[1],s:a[2],n:a[3],txt:a[4],t:a[5]==='t',x:a[5]==='x'};});
@@ -16696,7 +16709,7 @@ function ulRingNow(){
 function ulUpdate(dt){
   if(!RU)return;
   RU.nh+=dt;ruMax('xnh',RU.nh);RU.nb+=dt;ruMax('xnb',RU.nb);ruMax('xstl',stillT);
-  if(wi>=MAXWAVE){RU.vt=(RU.vt||0)+dt;ruMax('xvt',RU.vt);}   /* BLACK HOLE: time in VOLATILITY */
+  if(wi>=MAXWAVE){RU.vt=(RU.vt||0)+dt;ruMax('xvt',RU.vt);}   /* THE EXECUTIONER: time in VOLATILITY */
   if(hasW('gas')&&wpn.gas&&wpn.gas.clouds&&wpn.gas.clouds.length)ruAdd('gas',dt);
   ulRing=ulRingNow();
   ulTick-=dt;if(ulTick>0)return;ulTick=0.5;
